@@ -548,6 +548,32 @@ function isNonUmbralsCard(anchor) {
     /inferlobo|infergon/i.test(name);
 }
 
+function ensureJaguaraunUmbralCard(grid) {
+  const jaguaraunPath = "/item/10007/basic-form/1000";
+  const existing = [...grid.querySelectorAll(":scope > a.aniimo-item-container")]
+    .find(card => canonicalPath(card) === jaguaraunPath);
+  if (existing) return existing;
+
+  // A cópia local da wiki antecede o lançamento do Jaguarraio. Reaproveitamos
+  // um card nativo para que ele participe dos mesmos filtros e controles.
+  const template = grid.querySelector(":scope > a.aniimo-item-container");
+  if (!template) return null;
+  const card = template.cloneNode(true);
+  card.dataset.accountJaguaraun = "true";
+  card.href = "https://wiki.aniimo.com/item/10007/basic-form/1000";
+  card.querySelector(".aniimo-item-top-image > span")?.replaceChildren("NO.10007");
+  const name = card.querySelector(".text-center span");
+  if (name) name.textContent = "Jaguarraio";
+  card.querySelectorAll(".aniimo-item-attribute-item").forEach(item => {
+    item.className = item.className.replace(/attributes-[\w-]+/g, "attributes-electric");
+  });
+  card.querySelectorAll(".aniimo-item-position-item").forEach(item => {
+    item.className = item.className.replace(/position-[\w-]+/g, "position-break");
+  });
+  grid.append(card);
+  return card;
+}
+
 function backgroundMode(anchor) {
   if (profileMode && anchor.dataset.accountMode) return anchor.dataset.accountMode;
   return isNonUmbralsCard(anchor) ? "normal" : "umbrais";
@@ -642,6 +668,7 @@ function renderGrid() {
   const grid = observedGrid;
   if (profileMode) mountProfilePanel();
   grid.querySelectorAll(":scope > [data-account-profile-clone]").forEach(node => node.remove());
+  ensureJaguaraunUmbralCard(grid);
   groupGridByAniimo(grid);
   const cards = [...grid.querySelectorAll(":scope > a.aniimo-item-container:not([data-account-profile-clone])")];
   if (profileMode) {
