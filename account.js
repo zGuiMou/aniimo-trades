@@ -543,6 +543,7 @@ function canonicalPath(anchor) {
 function isNonUmbralsCard(anchor) {
   const path = canonicalPath(anchor);
   const name = anchor.querySelector(".text-center span")?.textContent || "";
+  if (path === "/item/10007/basic-form/1000") return false;
   return path.includes("/prismana-") ||
     /\/1000(?:\/|$)/.test(path) ||
     /inferlobo|infergon/i.test(name);
@@ -1244,6 +1245,7 @@ async function enableVariantsForProfile() {
   const grid = await waitForGrid();
   if (!button) return;
   if (button.classList.contains("is-selected")) {
+    ensureJaguaraunUmbralCard(grid);
     cacheUmbralsCatalogPaths();
     return;
   }
@@ -1254,6 +1256,7 @@ async function enableVariantsForProfile() {
     const cardCount = grid.querySelectorAll(":scope > a.aniimo-item-container").length;
     if (variantsSelected && cardCount > 130) {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      ensureJaguaraunUmbralCard(grid);
       cacheUmbralsCatalogPaths();
       return;
     }
