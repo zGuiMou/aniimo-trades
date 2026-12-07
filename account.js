@@ -34,6 +34,32 @@ let toastTimer = 0;
 let umbralsCatalogCache = null;
 let variantImageCatalog = null;
 let variantImageCatalogPromise = null;
+const LOCAL_AVATAR_IDS = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,98,99,100,101,102,105,106,107,109,110,111,112,113,114,115];
+const LOCAL_FRAME_IDS = [2,3,4,5,6,9,10,11,13,14,20,21,22,23,24,25,26,28,29,30,35];
+const LOCAL_BANNER_IDS = Array.from({ length: 28 }, (_, index) => index + 1);
+const DEFAULT_PROFILE_COSMETICS = [
+  ...LOCAL_AVATAR_IDS.map(id => ({ id: `avatar_${id}`, name: `Avatar ${id}`, category: "avatar", asset_path: `public/assets/profile/avatars/avatar-${id}.webp`, active: true })),
+  ...LOCAL_FRAME_IDS.map(id => ({ id: `frame_${id}`, name: `Moldura ${id}`, category: "frame", asset_path: `public/assets/profile/frames/frame-${id}.webp`, active: true })),
+  ...LOCAL_BANNER_IDS.map(id => ({ id: `banner_${id}`, name: `Banner ${id}`, category: "banner", asset_path: `public/assets/profile/banners/card-${id}.webp`, active: true })),
+  { id: "avatar_starter_spark", name: "Faísca Inicial", category: "avatar", asset_path: "public/assets/profile/avatars/starter-spark.svg", active: true },
+  { id: "frame_starter_orbit", name: "Órbita Inicial", category: "frame", asset_path: "public/assets/profile/frames/starter-orbit.svg", active: true },
+  { id: "banner_starter_twilight", name: "Crepúsculo Inicial", category: "banner", asset_path: "public/assets/profile/banners/starter-twilight.svg", active: true },
+  { id: "title_pathfinder", name: "Pathfinder", category: "title", asset_path: "", active: true }
+];
+let profileCosmetics = DEFAULT_PROFILE_COSMETICS;
+
+async function loadProfileCosmetics() {
+  return profileCosmetics;
+}
+
+function cosmeticById(id) {
+  return profileCosmetics.find(item => item.id === id) ||
+    DEFAULT_PROFILE_COSMETICS.find(item => item.id === id) || null;
+}
+
+function cosmeticUrl(cosmetic) {
+  return cosmetic?.asset_path ? new URL(cosmetic.asset_path, document.baseURI).href : "";
+}
 
 function isSecretKey(value) {
   if (typeof value !== "string") return false;
@@ -169,27 +195,95 @@ async function authUser(retried = false) {
 }
 
 function profileQuery(field, value) {
-  const params = new URLSearchParams({ select: "id,username,collection_updated_at", [field]: `eq.${value}`, limit: "1" });
+  const params = new URLSearchParams({ select: "id,username,collection_updated_at,avatar_id,frame_id,banner_id,title_id,is_admin", [field]: `eq.${value}`, limit: "1" });
   return `profiles?${params}`;
 }
 
 async function findProfileById(id) {
-  const rows = await restRequest(profileQuery("id", id));
+  let rows;
+  try {
+    rows = await restRequest(profileQuery("id", id));
+  } catch (error) {
+    rows = await restRequest(`profiles?select=id,username,collection_updated_at&id=eq.${encodeURIComponent(id)}&limit=1`);
+  }
   return rows?.[0] || null;
 }
 
 async function findProfileByUsername(username) {
-  const rows = await restRequest(profileQuery("username", username.toLowerCase()));
+  let rows;
+  try {
+    rows = await restRequest(profileQuery("username", username.toLowerCase()));
+  } catch (error) {
+    rows = await restRequest(`profiles?select=id,username,collection_updated_at&username=eq.${encodeURIComponent(username.toLowerCase())}&limit=1`);
+  }
   return rows?.[0] || null;
 }
 
 async function loadProfiles() {
-  const params = new URLSearchParams({
-    select: "id,username,created_at,collection_updated_at",
-    order: "username.asc",
-    limit: "500"
-  });
-  return restRequest(`profiles?${params}`);
+  const profiles = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const params = new URLSearchParams({
+      select: "id,username,created_at,collection_updated_at,avatar_id,frame_id,banner_id,title_id,is_admin",
+      order: "username.asc",
+      limit: String(pageSize),
+      offset: String(offset)
+    });
+    const page = await restRequest(`profiles?${params}`);
+    profiles.push(...(page || []));
+    if (!page || page.length < pageSize) return profiles;
+  }
+}
+
+async function loadUmbralPathsByUser() {
+  const pathsByUser = new Map();
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const params = new URLSearchParams({
+      select: "user_id,aniimo_path",
+      background_mode: "eq.umbrais",
+      order: "id.asc",
+      limit: String(pageSize),
+      offset: String(offset)
+    });
+    const page = await restRequest(`aniimo_copies?${params}`);
+    for (const row of page || []) {
+      const paths = pathsByUser.get(row.user_id) || new Set();
+      paths.add(normalizeAniimoPath(row.aniimo_path));
+      pathsByUser.set(row.user_id, paths);
+    }
+    if (!page || page.length < pageSize) return pathsByUser;
+  }
+}
+
+async function loadUmbralDuplicatesByUser() {
+  const duplicatesByUser = new Map();
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const params = new URLSearchParams({
+      select: "user_id,aniimo_path,display_name",
+      background_mode: "eq.umbrais",
+      order: "id.asc",
+      limit: String(pageSize),
+      offset: String(offset)
+    });
+    const page = await restRequest(`aniimo_copies?${params}`);
+    for (const row of page || []) {
+      const userGroups = duplicatesByUser.get(row.user_id) || new Map();
+      const key = speciesKey(row);
+      const group = userGroups.get(key) || {
+        key,
+        path: row.aniimo_path,
+        mode: "umbrais",
+        name: row.display_name,
+        count: 0
+      };
+      group.count += 1;
+      userGroups.set(key, group);
+      duplicatesByUser.set(row.user_id, userGroups);
+    }
+    if (!page || page.length < pageSize) return duplicatesByUser;
+  }
 }
 
 async function loadCopies(userId) {
@@ -274,23 +368,24 @@ function renderToolbar() {
         else openAuthModal();
       }
       if (action === "profile" && ownProfile) navigateToProfile(ownProfile.username);
-      if (action === "directory") openProfileDirectory();
+      if (action === "ranking") openRanking();
       if (action === "logout") await signOut();
     });
   }
   toolbar.replaceChildren();
-  const account = document.createElement("button");
-  account.type = "button";
-  account.dataset.accountAction = "account";
-  account.textContent = currentUser && ownProfile ? `@${ownProfile.username}` :
-    configured ? "Entrar / criar conta" : "Configurar conta";
-  toolbar.append(account);
+  if (!currentUser || !ownProfile) {
+    const account = document.createElement("button");
+    account.type = "button";
+    account.dataset.accountAction = "account";
+    account.textContent = configured ? "Entrar / criar conta" : "Configurar conta";
+    toolbar.append(account);
+  }
   if (configured) {
-    const directory = document.createElement("button");
-    directory.type = "button";
-    directory.dataset.accountAction = "directory";
-    directory.textContent = "Usuarios";
-    toolbar.append(directory);
+    const ranking = document.createElement("button");
+    ranking.type = "button";
+    ranking.dataset.accountAction = "ranking";
+    ranking.textContent = "Ranking";
+    toolbar.append(ranking);
   }
   if (currentUser && ownProfile) {
     const profile = document.createElement("button");
@@ -306,7 +401,7 @@ function renderToolbar() {
   }
 }
 
-function openProfileDirectory() {
+function openRanking() {
   if (!configured) {
     openConfigurationDialog();
     return;
@@ -314,8 +409,9 @@ function openProfileDirectory() {
   const modal = modalShell(`
     <section class="account-modal account-directory-modal" role="dialog" aria-modal="true" aria-labelledby="account-directory-title">
       <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>
-      <h2 id="account-directory-title">Usuarios</h2>
-      <p>Encontre uma colecao publica para visitar ou comparar repetidos.</p>
+      <h2 id="account-directory-title">Ranking de Umbrais</h2>
+      <p>Progresso de cada colecao publica na captura de Aniimos Umbrais.</p>
+      <button type="button" data-find-umbral-trades>Encontrar Umbrais para troca</button>
       <label class="account-directory-search">Buscar usuario
         <input type="search" data-directory-search placeholder="Nome de usuario" autocomplete="off">
       </label>
@@ -326,6 +422,9 @@ function openProfileDirectory() {
   const list = modal.querySelector("[data-directory-list]");
   const message = modal.querySelector("[data-directory-message]");
   const search = modal.querySelector("[data-directory-search]");
+  const findTrades = modal.querySelector("[data-find-umbral-trades]");
+  findTrades.disabled = true;
+  message.textContent = "Carregando ranking…";
   let profiles = [];
   const render = () => {
     const term = search.value.trim().toLowerCase();
@@ -338,7 +437,21 @@ function openProfileDirectory() {
     for (const profile of matches) {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = `@${profile.username}`;
+      button.className = "account-ranking-entry";
+      const name = document.createElement("strong");
+      name.textContent = `@${profile.username}`;
+      const progress = document.createElement("span");
+      progress.className = "account-ranking-progress";
+      const label = document.createElement("span");
+      label.textContent = `${profile.current}/${profile.total} Umbrais (${profile.percent}%)`;
+      const track = document.createElement("span");
+      track.className = "account-ranking-track";
+      const fill = document.createElement("span");
+      fill.className = "account-ranking-fill";
+      fill.style.width = `${profile.percent}%`;
+      track.append(fill);
+      progress.append(label, track);
+      button.append(name, progress);
       button.addEventListener("click", () => {
         closeModal(modal);
         navigateToProfile(profile.username);
@@ -347,11 +460,95 @@ function openProfileDirectory() {
     }
   };
   search.addEventListener("input", render);
+  findTrades.addEventListener("click", () => openUmbralTradeFinder(profiles, modal));
   search.focus();
-  loadProfiles().then(rows => {
-    profiles = rows || [];
+  Promise.all([loadProfiles(), loadUmbralPathsByUser()]).then(([rows, pathsByUser]) => {
+    const catalog = umbralsCatalogPaths();
+    const total = catalog.size;
+    profiles = (rows || []).map(profile => {
+      const captured = [...(pathsByUser.get(profile.id) || [])]
+        .filter(path => catalog.has(path)).length;
+      const percent = total ? Math.round(captured / total * 100) : 0;
+      return { ...profile, current: captured, total, percent };
+    }).sort((first, second) =>
+      second.current - first.current || first.username.localeCompare(second.username, "pt-BR")
+    );
+    message.textContent = "";
+    findTrades.disabled = false;
     render();
   }).catch(error => { message.textContent = error.message; });
+}
+
+async function openUmbralTradeFinder(profiles, rankingModal) {
+  if (!currentUser) {
+    openAuthModal();
+    return;
+  }
+  closeModal(rankingModal);
+  const modal = modalShell(`
+    <section class="account-modal account-umbral-trade-modal" role="dialog" aria-modal="true" aria-labelledby="account-umbral-trade-title">
+      <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>
+      <h2 id="account-umbral-trade-title">Umbrais disponíveis para troca</h2>
+      <p>Umbrais repetidos de outros usuários que ainda não estão na sua coleção.</p>
+      <p class="account-modal-message" data-umbral-trade-message aria-live="polite">Procurando Umbrais repetidos…</p>
+      <div class="account-umbral-trade-results" data-umbral-trade-results></div>
+    </section>
+  `);
+  const message = modal.querySelector("[data-umbral-trade-message]");
+  const results = modal.querySelector("[data-umbral-trade-results]");
+  try {
+    await loadVariantImageCatalog();
+  } catch (error) {
+    console.warn("Não foi possível carregar todas as imagens dos Umbrais.", error);
+  }
+  try {
+    const profileById = new Map(profiles.map(profile => [profile.id, profile]));
+    const mySpecies = new Set(ownRows.map(speciesKey));
+    const duplicatesByUser = await loadUmbralDuplicatesByUser();
+    const offersBySpecies = new Map();
+    for (const [userId, groups] of duplicatesByUser) {
+      if (userId === currentUser.id) continue;
+      const profile = profileById.get(userId);
+      if (!profile) continue;
+      for (const group of groups.values()) {
+        if (group.count < 2 || mySpecies.has(group.key)) continue;
+        const offer = offersBySpecies.get(group.key) || { group, owners: [] };
+        offer.owners.push({ profile, count: group.count });
+        offersBySpecies.set(group.key, offer);
+      }
+    }
+    const offers = [...offersBySpecies.values()].sort((first, second) =>
+      second.owners.length - first.owners.length ||
+      first.group.name.localeCompare(second.group.name, "pt-BR")
+    );
+    message.textContent = offers.length
+      ? `${offers.length} Umbrais disponíveis para troca.`
+      : "Nenhum Umbral repetido disponível que esteja faltando na sua coleção.";
+    for (const offer of offers) {
+      const result = document.createElement("article");
+      result.className = "account-umbral-trade-result";
+      result.append(tradeCard(offer.group, "Disponível", tradeDetails(offer.group)));
+      const owners = document.createElement("div");
+      owners.className = "account-umbral-trade-owners";
+      const title = document.createElement("strong");
+      title.textContent = offer.owners.length === 1 ? "Disponível com" : "Disponível com";
+      owners.append(title);
+      for (const owner of offer.owners.sort((first, second) => first.profile.username.localeCompare(second.profile.username, "pt-BR"))) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = `@${owner.profile.username} (${owner.count} cópias)`;
+        button.addEventListener("click", () => {
+          closeModal(modal);
+          navigateToProfile(owner.profile.username);
+        });
+        owners.append(button);
+      }
+      result.append(owners);
+      results.append(result);
+    }
+  } catch (error) {
+    message.textContent = error.message;
+  }
 }
 
 function openAuthModal() {
@@ -545,7 +742,6 @@ function isNonUmbralsCard(anchor) {
   const name = anchor.querySelector(".text-center span")?.textContent || "";
   if (path === "/item/10007/basic-form/1000") return false;
   return path.includes("/prismana-") ||
-    /\/1000(?:\/|$)/.test(path) ||
     /inferlobo|infergon/i.test(name);
 }
 
@@ -553,17 +749,20 @@ function ensureJaguaraunUmbralCard(grid) {
   const jaguaraunPath = "/item/10007/basic-form/1000";
   const existing = [...grid.querySelectorAll(":scope > a.aniimo-item-container")]
     .find(card => canonicalPath(card) === jaguaraunPath);
-  if (existing) return existing;
 
+  // A cópia local da wiki antecede o lançamento do Jaguarraio. Reaproveitamos
+  // um card nativo para que ele participe dos mesmos filtros e controles.
   const template = grid.querySelector(":scope > a.aniimo-item-container");
-  if (!template) return null;
-  const card = template.cloneNode(true);
-  card.dataset.accountJaguaraun = "true";
-  card.href = "https://wiki.aniimo.com/item/10007/basic-form/1000";
+  if (!existing && !template) return null;
+  const card = existing || template.cloneNode(true);
+  if (!existing) {
+    card.dataset.accountJaguaraun = "true";
+    card.href = "https://wiki.aniimo.com/item/10007/basic-form/1000";
+  }
   card.querySelector(".aniimo-item-top-image > span")?.replaceChildren("NO.10007");
   const name = card.querySelector(".text-center span");
   if (name) name.textContent = "Jaguarraio";
-  const imageUrl = "https://worldx-website-cdn.aniimo.com/official-website/worldx/wiki_stage/init/Wiki_Aniimo_10713.png";
+  const imageUrl = new URL("jaguarraio.png", document.baseURI).href;
   card.querySelectorAll("img").forEach(image => {
     image.src = imageUrl;
     image.removeAttribute("srcset");
@@ -577,7 +776,7 @@ function ensureJaguaraunUmbralCard(grid) {
   card.querySelectorAll(".aniimo-item-position-item").forEach(item => {
     item.className = item.className.replace(/position-[\w-]+/g, "position-break");
   });
-  grid.append(card);
+  if (!existing) grid.append(card);
   return card;
 }
 
@@ -612,13 +811,13 @@ function clearCardControls(anchor) {
   delete anchor.dataset.accountUiCount;
 }
 
-function addCardControls(anchor, path, mode, copies, allowAdd) {
+function addCardControls(anchor, path, mode, copies, allowAdd, showCount) {
   clearCardControls(anchor);
   anchor.dataset.accountPath = path;
   anchor.dataset.accountMode = mode;
   anchor.dataset.accountUiAdd = String(allowAdd);
   anchor.dataset.accountUiRemove = String(allowAdd && copies.length > 0);
-  anchor.dataset.accountUiCount = String(copies.length > 0);
+  anchor.dataset.accountUiCount = String(showCount && copies.length > 0);
   if (allowAdd) {
     const add = document.createElement("button");
     add.type = "button";
@@ -637,7 +836,7 @@ function addCardControls(anchor, path, mode, copies, allowAdd) {
     remove.textContent = "−";
     anchor.append(remove);
   }
-  if (copies.length) {
+  if (showCount && copies.length) {
     const count = document.createElement("button");
     count.type = "button";
     count.className = "account-count-badge";
@@ -697,7 +896,7 @@ function renderGrid() {
     const path = canonicalPath(card);
     const mode = backgroundMode(card);
     setCardBackground(card, mode);
-    addCardControls(card, path, mode, rowsFor(path, mode, ownRows), true);
+    addCardControls(card, path, mode, rowsFor(path, mode, ownRows), false, false);
   }
   hideNonUmbralsFromUmbralsFilter();
 }
@@ -722,7 +921,7 @@ function renderProfileCards(grid, cards) {
       target.classList.toggle("account-not-owned", !owned);
       target.dataset.accountPath = path;
       setCardBackground(target, mode);
-      addCardControls(target, path, mode, ownedCopies, canEdit);
+      addCardControls(target, path, mode, ownedCopies, canEdit, true);
       if (index > 0) card.after(target);
     });
   }
@@ -762,6 +961,9 @@ function observeGrid(grid) {
 
 function startGridObserver() {
   const observer = new MutationObserver(() => {
+    // A wiki recria os filtros ao terminar de atualizar a grade padrão.
+    // Reaplicamos a configuração também nessas recriações.
+    configureAniimoFilters();
     observeGrid(document.querySelector(".aniimo-list-grid"));
     if (profileMode && observedGrid) mountProfilePanel();
   });
@@ -812,18 +1014,63 @@ function collectionUpdatedAtLabel(value) {
   }).format(date);
 }
 
+function renderProfileIdentity(profile, container) {
+  if (!container) return;
+  const identityKey = [profile?.username, profile?.avatar_id, profile?.frame_id, profile?.banner_id, profile?.title_id].join("|");
+  if (container.dataset.identityKey === identityKey) return;
+  container.dataset.identityKey = identityKey;
+  const avatar = cosmeticById(profile?.avatar_id || "avatar_1");
+  const frame = cosmeticById(profile?.frame_id);
+  const banner = cosmeticById(profile?.banner_id || "banner_1");
+  const title = cosmeticById(profile?.title_id);
+  const bannerUrl = cosmeticUrl(banner);
+  container.querySelector("[data-profile-banner]").style.backgroundImage = bannerUrl ? `url("${bannerUrl}")` : "none";
+  const avatarImage = container.querySelector("[data-profile-avatar]");
+  const avatarUrl = cosmeticUrl(avatar);
+  if (avatarUrl) avatarImage.src = avatarUrl;
+  else avatarImage.removeAttribute("src");
+  avatarImage.hidden = !avatarUrl;
+  const frameImage = container.querySelector("[data-profile-frame]");
+  const frameUrl = cosmeticUrl(frame);
+  if (frameUrl) frameImage.src = frameUrl;
+  else frameImage.removeAttribute("src");
+  frameImage.hidden = !frameUrl;
+  container.querySelector("[data-profile-handle]").textContent = `@${profile?.username || "usuário"}`;
+  container.querySelector("[data-profile-title-card]").textContent = title?.name || "Pathfinder";
+}
+
+async function openProfileCustomizer() {
+  if (!currentUser || !ownProfile) return;
+  const editorCosmetics = profileCosmetics.length ? profileCosmetics : DEFAULT_PROFILE_COSMETICS;
+  const draft = { avatar_id: ownProfile.avatar_id || "avatar_1", frame_id: ownProfile.frame_id || null, banner_id: ownProfile.banner_id || "banner_1", title_id: ownProfile.title_id || "title_pathfinder" };
+  const modal = modalShell(`<section class="account-modal account-customizer-modal"><button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button><h2>Personalizar perfil</h2><div class="account-customizer-preview" data-customizer-preview><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><strong data-profile-handle></strong><span data-profile-title-card></span></div><div class="account-customizer-tabs" data-customizer-tabs></div><div class="account-customizer-items" data-customizer-items></div><div class="account-modal-actions"><button type="button" data-save>Salvar alterações</button><button type="button" data-reset>Restaurar padrão</button><button type="button" data-account-close>Cancelar</button></div></section>`);
+  const preview = modal.querySelector("[data-customizer-preview]");
+  const tabs = modal.querySelector("[data-customizer-tabs]");
+  const items = modal.querySelector("[data-customizer-items]");
+  let category = "avatar";
+  const draw = () => {
+    renderProfileIdentity({ ...ownProfile, ...draft }, preview);
+    tabs.replaceChildren(); items.replaceChildren();
+    for (const key of ["avatar", "frame", "banner", "title"]) { const button=document.createElement("button"); button.textContent=({avatar:"Avatares",frame:"Molduras",banner:"Banners",title:"Títulos"})[key]; button.classList.toggle("is-active",key===category); button.onclick=()=>{category=key;draw();}; tabs.append(button); }
+    for (const item of editorCosmetics.filter(item=>item.category===category)) { const button=document.createElement("button"); button.className="account-cosmetic-item"; button.classList.toggle("is-selected",draft[`${category}_id`]===item.id); const image=cosmeticUrl(item); button.innerHTML=`${image ? `<img src="${image}" alt="">` : ""}<span>${item.name}</span>`; button.onclick=()=>{draft[`${category}_id`]=item.id;draw();}; items.append(button); }
+  };
+  modal.querySelector("[data-save]").onclick=async()=>{ try { await restRequest(`profiles?id=eq.${encodeURIComponent(currentUser.id)}`,{method:"PATCH",body:draft,prefer:"return=minimal"}); Object.assign(ownProfile,draft); if(viewingProfile?.id===currentUser.id) Object.assign(viewingProfile,draft); closeModal(modal); mountProfilePanel(); showToast("Perfil personalizado."); } catch (error) { showToast(error.message || "Não foi possível salvar o perfil.", true); } };
+  modal.querySelector("[data-reset]").onclick=()=>{Object.keys(draft).forEach(key=>draft[key]=null);draw();}; draw();
+}
+
 function mountProfilePanel() {
   if (!profileMode || !observedGrid) return;
   if (!profilePanel || !profilePanel.isConnected) {
     profilePanel = document.createElement("section");
     profilePanel.className = "account-profile-panel";
     profilePanel.innerHTML = `
-      <h2 data-profile-title>Perfil público</h2>
+      <div class="account-profile-identity" data-profile-identity><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><div class="account-profile-copy"><h2 data-profile-title>Perfil público</h2><span data-profile-handle></span><strong data-profile-title-card></strong></div></div>
       <p data-profile-status aria-live="polite"></p>
       <label><input type="checkbox" data-only-owned> Mostrar apenas os Aniimos que tenho</label>
       <label><input type="checkbox" data-only-duplicates> Mostrar apenas repetidos</label>
       <button type="button" data-compare-duplicates hidden>Comparar repetidos</button>
       <button type="button" data-share-profile>Copiar link público</button>
+      <button type="button" data-customize-profile hidden>Personalizar perfil</button>
       <button type="button" data-home>Voltar à página inicial</button>
       <div class="account-umbrals-progress" data-umbrals-progress>
         <span data-umbrals-progress-label></span>
@@ -842,6 +1089,7 @@ function mountProfilePanel() {
       renderGrid();
     });
     profilePanel.querySelector("[data-compare-duplicates]").addEventListener("click", openDuplicateComparison);
+    profilePanel.querySelector("[data-customize-profile]").addEventListener("click", openProfileCustomizer);
     profilePanel.querySelector("[data-home]").addEventListener("click", navigateHome);
     profilePanel.querySelector("[data-share-profile]").addEventListener("click", async () => {
       try {
@@ -859,10 +1107,16 @@ function mountProfilePanel() {
     ? `${viewingRows.length} Aniimos na coleção${currentUser?.id === viewingProfile.id ? " — este é o seu perfil" : ""}. Última atualização: ${collectionUpdatedAtLabel(viewingProfile.collection_updated_at)}.`
     : "Carregando perfil público…");
   if (title.textContent !== titleText) title.textContent = titleText;
+  const identity = profilePanel.querySelector("[data-profile-identity]");
+  if (viewingProfile) renderProfileIdentity(viewingProfile, identity);
+  // A aplicação visual pública fica isolada do carregamento da grade; o editor
+  // continua com preview em tempo real sem comprometer esta rota.
+  profilePanel.querySelector("[data-customize-profile]").hidden = currentUser?.id !== viewingProfile?.id;
   status.classList.toggle("account-profile-error", Boolean(profileError));
   if (status.textContent !== statusText) status.textContent = statusText;
   const compare = profilePanel.querySelector("[data-compare-duplicates]");
-  compare.hidden = !currentUser || !viewingProfile || currentUser.id === viewingProfile.id;
+  const canCompare = Boolean(currentUser && viewingProfile && currentUser.id !== viewingProfile.id);
+  compare.hidden = !canCompare;
   const progress = umbralsProgress(profileMode ? viewingRows : ownRows);
   const progressLabel = profilePanel.querySelector("[data-umbrals-progress-label]");
   const progressTrack = profilePanel.querySelector("[data-umbrals-progress-track]");
@@ -993,7 +1247,7 @@ async function loadVariantImageCatalog() {
   if (variantImageCatalog) return variantImageCatalog;
   if (variantImageCatalogPromise) return variantImageCatalogPromise;
   const source = new URL(
-    "/_external/kg-web-cdn.akamaized.net/master/worldx/wiki-frontend/_nuxt/aniimo-variants-pt.json",
+    "_external/kg-web-cdn.akamaized.net/master/worldx/wiki-frontend/_nuxt/aniimo-variants-pt.json",
     document.baseURI
   );
   variantImageCatalogPromise = fetch(source).then(async response => {
@@ -1126,8 +1380,64 @@ function tradeCard(group, owner, info) {
   return card;
 }
 
-
 async function openDuplicateComparison() {
+  if (!currentUser || !viewingProfile || currentUser.id === viewingProfile.id) {
+    showToast("Entre na sua conta e abra o perfil de outro usuário para comparar.", true);
+    return;
+  }
+  try {
+    await enableVariantsForProfile();
+    await loadVariantImageCatalog();
+  } catch (error) {
+    // A listagem continua utilizável com as imagens já presentes na grade.
+    console.warn("Não foi possível preparar todas as imagens dos repetidos.", error);
+  }
+
+  const myOwnedSpecies = new Set(ownRows.map(speciesKey));
+  const theirOwnedSpecies = new Set(viewingRows.map(speciesKey));
+  const mine = [...duplicateGroups(ownRows).values()]
+    .filter(group => !theirOwnedSpecies.has(speciesKey(group)))
+    .sort((first, second) => first.name.localeCompare(second.name, "pt-BR"));
+  const theirs = [...duplicateGroups(viewingRows).values()]
+    .filter(group => !myOwnedSpecies.has(speciesKey(group)))
+    .sort((first, second) => first.name.localeCompare(second.name, "pt-BR"));
+
+  const modal = modalShell(`
+    <section class="account-modal account-exclusive-duplicates-modal" role="dialog" aria-modal="true" aria-labelledby="account-exclusive-duplicates-title">
+      <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>
+      <h2 id="account-exclusive-duplicates-title">Comparar repetidos</h2>
+      <p>Todos os repetidos que a outra pessoa ainda não tem, nos dois sentidos. Esta visão não restringe os Aniimos por estágio.</p>
+      <div class="account-exclusive-duplicates-grid" data-exclusive-duplicates-grid></div>
+    </section>
+  `);
+  const grid = modal.querySelector("[data-exclusive-duplicates-grid]");
+  const sections = [
+    { owner: `@${ownProfile.username}`, groups: mine, title: "Seus repetidos que a outra pessoa não tem" },
+    { owner: `@${viewingProfile.username}`, groups: theirs, title: "Repetidos dela que você não tem" }
+  ];
+  for (const section of sections) {
+    const element = document.createElement("section");
+    element.className = "account-exclusive-duplicates-section";
+    const title = document.createElement("h3");
+    title.textContent = `${section.title} (${section.groups.length})`;
+    element.append(title);
+    if (!section.groups.length) {
+      const empty = document.createElement("p");
+      empty.textContent = "Nenhum repetido exclusivo.";
+      element.append(empty);
+    } else {
+      const cards = document.createElement("div");
+      cards.className = "account-exclusive-duplicates-cards";
+      for (const group of section.groups) {
+        cards.append(tradeCard(group, section.owner, tradeDetails(group)));
+      }
+      element.append(cards);
+    }
+    grid.append(element);
+  }
+}
+
+async function openStageMatchedDuplicateComparison() {
   if (!currentUser || !viewingProfile || currentUser.id === viewingProfile.id) {
     showToast("Entre na sua conta e abra o perfil de outro usuário para comparar.", true);
     return;
@@ -1238,11 +1548,12 @@ function configureAniimoFilters() {
 
   const umbrals = document.querySelector(".aniimo-options-umbrals-show");
   if (!umbrals) return;
-  const label = umbrals.querySelector(".aniimo-icon-text") || umbrals.querySelector("span:last-child");
-  if (label) label.textContent = "Apenas Umbrais";
-  else umbrals.textContent = "Apenas Umbrais";
-  umbrals.setAttribute("aria-label", "Apenas Umbrais");
-  umbrals.title = "Apenas Umbrais";
+  // Os Umbrals fazem parte fixa da coleção; o controle não deve permitir
+  // desativá-los na lista principal nem nos perfis públicos.
+  if (!umbrals.classList.contains("is-selected")) umbrals.click();
+  const umbralsFilter = umbrals.closest(".wiki-container-content-filter-item");
+  if (umbralsFilter) umbralsFilter.hidden = true;
+  else umbrals.hidden = true;
 }
 
 async function enableVariantsForProfile() {

@@ -11,6 +11,47 @@ create unique index if not exists profiles_username_lower_idx
 alter table public.profiles
   add column if not exists collection_updated_at timestamptz;
 
+alter table public.profiles
+  add column if not exists avatar_id text,
+  add column if not exists frame_id text,
+  add column if not exists banner_id text,
+  add column if not exists title_id text,
+  add column if not exists is_admin boolean not null default false;
+
+alter table public.profiles
+  alter column avatar_id set default 'avatar_1',
+  alter column banner_id set default 'banner_1';
+
+update public.profiles
+set avatar_id = coalesce(avatar_id, 'avatar_1'),
+    banner_id = coalesce(banner_id, 'banner_1');
+
+create table if not exists public.profile_cosmetics (
+  id text primary key,
+  name text not null,
+  category text not null check (category in ('avatar', 'frame', 'banner', 'title')),
+  asset_path text not null default '',
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+alter table public.profile_cosmetics enable row level security;
+drop policy if exists "Profile cosmetics are publicly readable" on public.profile_cosmetics;
+create policy "Profile cosmetics are publicly readable" on public.profile_cosmetics for select using (true);
+drop policy if exists "Admins manage profile cosmetics" on public.profile_cosmetics;
+create policy "Admins manage profile cosmetics" on public.profile_cosmetics for all
+  using (exists (select 1 from public.profiles where id = auth.uid() and is_admin))
+  with check (exists (select 1 from public.profiles where id = auth.uid() and is_admin));
+grant select on public.profile_cosmetics to anon, authenticated;
+grant insert, update, delete on public.profile_cosmetics to authenticated;
+
+insert into public.profile_cosmetics (id, name, category, asset_path) values
+  ('avatar_starter_spark', 'Faísca Inicial', 'avatar', 'public/assets/profile/avatars/starter-spark.svg'),
+  ('frame_starter_orbit', 'Órbita Inicial', 'frame', 'public/assets/profile/frames/starter-orbit.svg'),
+  ('banner_starter_twilight', 'Crepúsculo Inicial', 'banner', 'public/assets/profile/banners/starter-twilight.svg'),
+  ('title_pathfinder', 'Pathfinder', 'title', '')
+on conflict (id) do nothing;
+
 create table if not exists public.aniimo_copies (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,

@@ -1,0 +1,7 @@
+[
+  {"id":"avatar_1","name":"Raposa de Fogo","category":"avatar","path":"public/assets/profile/avatars/avatar-1.webp","active":true,"temporary":false},
+  {"id":"avatar_starter_spark","name":"Faísca Inicial","category":"avatar","path":"public/assets/profile/avatars/starter-spark.svg","active":true,"temporary":true},
+  {"id":"frame_starter_orbit","name":"Órbita Inicial","category":"frame","path":"public/assets/profile/frames/starter-orbit.svg","active":true,"temporary":true},
+  {"id":"banner_starter_twilight","name":"Crepúsculo Inicial","category":"banner","path":"public/assets/profile/banners/starter-twilight.svg","active":true,"temporary":true},
+  {"id":"title_pathfinder","name":"Pathfinder","category":"title","path":"","active":true,"temporary":true}
+]
