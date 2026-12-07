@@ -555,8 +555,6 @@ function ensureJaguaraunUmbralCard(grid) {
     .find(card => canonicalPath(card) === jaguaraunPath);
   if (existing) return existing;
 
-  // A cópia local da wiki antecede o lançamento do Jaguarraio. Reaproveitamos
-  // um card nativo para que ele participe dos mesmos filtros e controles.
   const template = grid.querySelector(":scope > a.aniimo-item-container");
   if (!template) return null;
   const card = template.cloneNode(true);
