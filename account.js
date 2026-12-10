@@ -11,6 +11,21 @@ const STAT_FIELDS = [
 ];
 const LOCALES = "en|ja|ko|tw|de|fr|es|pt|ru|id|th|vi";
 const ASSET_ROOT = "_external/kg-web-cdn.akamaized.net/master/worldx/wiki-frontend/images/page/";
+const HIDDEN_ANIIMO_NAMES = new Set([
+  "helion",
+  "lunara",
+  "trompemorsa",
+  "gelidasa",
+  "hipnito",
+  "caudarraio",
+  "dancauro",
+  "daucauro",
+  "geligarra",
+  "fulminte",
+  "gingo",
+  "infergon",
+  "caravap"
+]);
 const secretKeySupplied = isSecretKey(SUPABASE_ANON_KEY);
 const configured = /^https:\/\//.test(SUPABASE_URL) &&
   Boolean(SUPABASE_ANON_KEY) && !secretKeySupplied;
@@ -27,6 +42,7 @@ let profileError = "";
 let profilePanel = null;
 let onlyOwned = false;
 let onlyDuplicates = false;
+let activeAniimoRegionFilter = null;
 let observedGrid = null;
 let gridObserver = null;
 let renderScheduled = false;
@@ -34,6 +50,7 @@ let toastTimer = 0;
 let umbralsCatalogCache = null;
 let variantImageCatalog = null;
 let variantImageCatalogPromise = null;
+let variantCatalogEntries = [];
 const LOCAL_AVATAR_IDS = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,98,99,100,101,102,105,106,107,109,110,111,112,113,114,115];
 const LOCAL_FRAME_IDS = [2,3,4,5,6,9,10,11,13,14,20,21,22,23,24,25,26,28,29,30,35];
 const LOCAL_BANNER_IDS = Array.from({ length: 28 }, (_, index) => index + 1);
@@ -240,7 +257,7 @@ async function loadUmbralPathsByUser() {
   const pageSize = 1000;
   for (let offset = 0; ; offset += pageSize) {
     const params = new URLSearchParams({
-      select: "user_id,aniimo_path",
+      select: "user_id,aniimo_path,display_name",
       background_mode: "eq.umbrais",
       order: "id.asc",
       limit: String(pageSize),
@@ -248,6 +265,7 @@ async function loadUmbralPathsByUser() {
     });
     const page = await restRequest(`aniimo_copies?${params}`);
     for (const row of page || []) {
+      if (isHiddenAniimoName(row.display_name)) continue;
       const paths = pathsByUser.get(row.user_id) || new Set();
       paths.add(normalizeAniimoPath(row.aniimo_path));
       pathsByUser.set(row.user_id, paths);
@@ -466,8 +484,11 @@ function openRanking() {
     const catalog = umbralsCatalogPaths();
     const total = catalog.size;
     profiles = (rows || []).map(profile => {
-      const captured = [...(pathsByUser.get(profile.id) || [])]
-        .filter(path => catalog.has(path)).length;
+      const captured = new Set(
+        [...(pathsByUser.get(profile.id) || [])]
+          .map(path => [...equivalentAniimoPaths(path)].find(candidate => catalog.has(candidate)))
+          .filter(Boolean)
+      ).size;
       const percent = total ? Math.round(captured / total * 100) : 0;
       return { ...profile, current: captured, total, percent };
     }).sort((first, second) =>
@@ -740,44 +761,20 @@ function canonicalPath(anchor) {
 function isNonUmbralsCard(anchor) {
   const path = canonicalPath(anchor);
   const name = anchor.querySelector(".text-center span")?.textContent || "";
-  if (path === "/item/10007/basic-form/1000") return false;
   return path.includes("/prismana-") ||
     /inferlobo|infergon/i.test(name);
 }
 
-function ensureJaguaraunUmbralCard(grid) {
-  const jaguaraunPath = "/item/10007/basic-form/1000";
-  const existing = [...grid.querySelectorAll(":scope > a.aniimo-item-container")]
-    .find(card => canonicalPath(card) === jaguaraunPath);
+function isPrismanaCard(anchor) {
+  const path = canonicalPath(anchor);
+  const label = anchor.querySelector(".account-variant-label")?.textContent || "";
+  return path.includes("/prismana-") ||
+    /prismana/i.test(label);
+}
 
-  // A cópia local da wiki antecede o lançamento do Jaguarraio. Reaproveitamos
-  // um card nativo para que ele participe dos mesmos filtros e controles.
-  const template = grid.querySelector(":scope > a.aniimo-item-container");
-  if (!existing && !template) return null;
-  const card = existing || template.cloneNode(true);
-  if (!existing) {
-    card.dataset.accountJaguaraun = "true";
-    card.href = "https://wiki.aniimo.com/item/10007/basic-form/1000";
-  }
-  card.querySelector(".aniimo-item-top-image > span")?.replaceChildren("NO.10007");
-  const name = card.querySelector(".text-center span");
-  if (name) name.textContent = "Jaguarraio";
-  const imageUrl = new URL("jaguarraio.png", document.baseURI).href;
-  card.querySelectorAll("img").forEach(image => {
-    image.src = imageUrl;
-    image.removeAttribute("srcset");
-    image.removeAttribute("data-src");
-    image.removeAttribute("data-original");
-    image.alt = "Jaguarraio";
-  });
-  card.querySelectorAll(".aniimo-item-attribute-item").forEach(item => {
-    item.className = item.className.replace(/attributes-[\w-]+/g, "attributes-electric");
-  });
-  card.querySelectorAll(".aniimo-item-position-item").forEach(item => {
-    item.className = item.className.replace(/position-[\w-]+/g, "position-break");
-  });
-  if (!existing) grid.append(card);
-  return card;
+function isHiddenAniimoCard(anchor) {
+  return isPrismanaCard(anchor) ||
+    isHiddenAniimoName(cardDisplayName(anchor));
 }
 
 function backgroundMode(anchor) {
@@ -802,6 +799,30 @@ function setCardBackground(anchor, mode) {
   const file = mode === "umbrais" ? "umbrais_bg.png" : "aniimo_bg.png";
   image.style.backgroundImage = `url("${assetUrl(file)}")`;
   anchor.dataset.accountMode = mode;
+}
+
+function ensureCardImages(grid) {
+  for (const card of grid.querySelectorAll(":scope > a.aniimo-item-container")) {
+    const imageContainer = card.querySelector(".aniimo-item-top-image");
+    if (!imageContainer || imageContainer.querySelector("img")) continue;
+
+    const path = canonicalPath(card);
+    const name = card.querySelector(".text-center span")?.textContent?.trim() || "Aniimo";
+    const info = tradeDetails({ path, name });
+    const source = variantImageSrc(path) || (info?.imageUrl
+      ? new URL(info.imageUrl, document.baseURI).href
+      : "");
+    if (!source) continue;
+
+    const image = document.createElement("img");
+    image.src = source;
+    image.alt = name;
+    image.className = "w-full h-full object-cover";
+    image.draggable = false;
+    image.loading = "lazy";
+    image.addEventListener("error", () => image.remove(), { once: true });
+    imageContainer.querySelector("span")?.after(image);
+  }
 }
 
 function clearCardControls(anchor) {
@@ -851,12 +872,73 @@ function rowsFor(path, mode, rows) {
   return rows.filter(row => row.aniimo_path === path && row.background_mode === mode);
 }
 
+function normalizedCardName(value) {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isHiddenAniimoName(value) {
+  const name = normalizedCardName(value).replace(/^no\.?\s*\d+\s*/, "");
+  for (const hiddenName of HIDDEN_ANIIMO_NAMES) {
+    if (name === hiddenName || name.startsWith(`${hiddenName} - `)) return true;
+  }
+  return false;
+}
+
+function cardDisplayName(card) {
+  return card.querySelector(".text-center span")?.textContent?.trim() ||
+    card.textContent.trim();
+}
+
+function morphologyFromPath(path) {
+  return normalizeAniimoPath(path).match(/\/item\/\d+\/([^/?#]+)/i)?.[1] || "basic-form";
+}
+
+function rowSpeciesName(row) {
+  const name = String(row.display_name || "");
+  if (morphologyFromPath(row.aniimo_path) !== "basic-form") {
+    return normalizedCardName(name.replace(/\s+-\s+[^-]+$/, ""));
+  }
+  return normalizedCardName(name);
+}
+
+function copiesForCard(card, rows) {
+  const path = canonicalPath(card);
+  const name = normalizedCardName(cardDisplayName(card));
+  const morphology = morphologyFromPath(path);
+  return rows.filter(row => {
+    const rowPath = normalizeAniimoPath(row.aniimo_path);
+    if (equivalentAniimoPaths(rowPath).has(path)) return true;
+    return morphologyFromPath(rowPath) === morphology &&
+      rowSpeciesName(row) === name;
+  });
+}
+
+function equivalentAniimoPaths(path) {
+  const equivalents = new Set([path]);
+  const match = path.match(/^\/item\/(\d+)\/([^/]+)\/(\d+)$/);
+  if (!match || match[3] !== "300301") return equivalents;
+
+  const entry = Number(match[1]);
+  if (entry >= 1 && entry <= 43) {
+    equivalents.add(`/item/${String(entry + 82).padStart(3, "0")}/${match[2]}/${match[3]}`);
+  } else if (entry >= 83 && entry <= 125) {
+    equivalents.add(`/item/${String(entry - 82).padStart(3, "0")}/${match[2]}/${match[3]}`);
+  }
+  return equivalents;
+}
+
 function groupGridByAniimo(grid) {
   const cards = [...grid.querySelectorAll(":scope > a.aniimo-item-container:not([data-account-profile-clone])")];
   const regionOrder = new Map([
     ["300001", 0], // Planícies Ventosas
     ["300301", 1], // Ilhas Sussurrantes
-    ["1000", 2] // Lembranças da Temporada 1
+    ["1000", 2], // Lembranças da Temporada 1
+    ["1001", 3] // Lembranças da Temporada 2
   ]);
 
   cards.forEach((card, sourceOrder) => {
@@ -874,7 +956,6 @@ function renderGrid() {
   const grid = observedGrid;
   if (profileMode) mountProfilePanel();
   grid.querySelectorAll(":scope > [data-account-profile-clone]").forEach(node => node.remove());
-  ensureJaguaraunUmbralCard(grid);
   groupGridByAniimo(grid);
   const cards = [...grid.querySelectorAll(":scope > a.aniimo-item-container:not([data-account-profile-clone])")];
   if (profileMode) {
@@ -883,29 +964,33 @@ function renderGrid() {
     } else {
       for (const card of cards) {
         clearCardControls(card);
-        card.hidden = false;
+        card.hidden = isHiddenAniimoCard(card);
         card.classList.remove("account-not-owned");
       }
     }
     hideNonUmbralsFromUmbralsFilter();
+    applyAniimoRegionFilter();
     return;
   }
   for (const card of cards) {
-    card.hidden = false;
+    card.hidden = isHiddenAniimoCard(card);
     card.classList.remove("account-not-owned");
+    if (card.hidden) continue;
     const path = canonicalPath(card);
     const mode = backgroundMode(card);
     setCardBackground(card, mode);
     addCardControls(card, path, mode, rowsFor(path, mode, ownRows), false, false);
   }
+  ensureCardImages(grid);
   hideNonUmbralsFromUmbralsFilter();
+  applyAniimoRegionFilter();
 }
 
 function renderProfileCards(grid, cards) {
   const canEdit = currentUser?.id === viewingProfile.id;
   for (const card of cards) {
     const path = canonicalPath(card);
-    const copies = viewingRows.filter(row => row.aniimo_path === path);
+    const copies = copiesForCard(card, viewingRows);
     const modes = [...new Set(copies.map(row => row.background_mode))];
     if (!modes.length) modes.push(backgroundMode(card));
     modes.forEach((mode, index) => {
@@ -915,9 +1000,12 @@ function renderProfileCards(grid, cards) {
         target.classList.add("account-profile-clone");
         clearCardControls(target);
       }
-      const ownedCopies = rowsFor(path, mode, viewingRows);
+      const ownedCopies = copiesForCard(target, viewingRows)
+        .filter(row => row.background_mode === mode);
       const owned = ownedCopies.length > 0;
-      target.hidden = (onlyOwned && !owned) || (onlyDuplicates && ownedCopies.length < 2);
+      target.hidden = isHiddenAniimoCard(target) ||
+        (onlyOwned && !owned) ||
+        (onlyDuplicates && ownedCopies.length < 2);
       target.classList.toggle("account-not-owned", !owned);
       target.dataset.accountPath = path;
       setCardBackground(target, mode);
@@ -975,7 +1063,7 @@ function umbralsCatalogPaths() {
   if (umbralsCatalogCache) return new Set(umbralsCatalogCache);
   return new Set(
     [...document.querySelectorAll(".aniimo-list-grid > a.aniimo-item-container:not([data-account-profile-clone])")]
-      .filter(card => !isNonUmbralsCard(card))
+      .filter(card => !isNonUmbralsCard(card) && !isHiddenAniimoCard(card))
       .map(canonicalPath)
   );
 }
@@ -988,7 +1076,7 @@ function hideNonUmbralsFromUmbralsFilter() {
   const onlyUmbrals = document.querySelector(".aniimo-options-umbrals-show.is-selected");
   if (!onlyUmbrals) return;
   document.querySelectorAll(".aniimo-list-grid > a.aniimo-item-container").forEach(card => {
-    if (isNonUmbralsCard(card)) card.hidden = true;
+    if (isNonUmbralsCard(card) || isHiddenAniimoCard(card)) card.hidden = true;
   });
 }
 
@@ -996,9 +1084,12 @@ function umbralsProgress(rows) {
   const catalog = umbralsCatalogPaths();
   const owned = new Set(
     rows
-      .filter(row => row.background_mode === "umbrais")
+      .filter(row =>
+        row.background_mode === "umbrais" &&
+        !isHiddenAniimoName(row.display_name)
+      )
       .map(row => normalizeAniimoPath(row.aniimo_path))
-      .filter(path => catalog.has(path))
+      .filter(path => path && !path.includes("/prismana-"))
   );
   const total = catalog.size;
   const current = owned.size;
@@ -1239,13 +1330,40 @@ function variantLabel(group, info) {
 }
 
 function variantImageKey(path) {
-  const match = normalizeAniimoPath(path).match(/\/item\/(\d+)\/([^/?#]+)/);
-  return match ? `${match[1].padStart(3, "0")}/${match[2]}` : "";
+  const match = normalizeAniimoPath(path).match(/\/item\/(\d+)\/([^/?#]+)(?:\/(\d+))?/);
+  return match
+    ? `${match[1].padStart(3, "0")}/${match[2]}/${match[3] || ""}`
+    : "";
 }
 
 async function loadVariantImageCatalog() {
   if (variantImageCatalog) return variantImageCatalog;
   if (variantImageCatalogPromise) return variantImageCatalogPromise;
+  if (Array.isArray(window.ANIIMO_VARIANTS_PT)) {
+    const variants = window.ANIIMO_VARIANTS_PT;
+    variantImageCatalog = new Map();
+    variantCatalogEntries = [];
+    for (const variant of variants) {
+      const info = variant?.searchKey;
+      const entry = String(info?.entryId || "").padStart(3, "0");
+      const region = String(info?.regionId || "");
+      const morphology = String(info?.currentMorphology || "").trim().toLowerCase().replace(/\s+/g, "-");
+      if (!entry || !morphology || !info?.imageUrl) continue;
+      variantCatalogEntries.push({
+        entry,
+        region,
+        name: String(info.name || "").trim(),
+        morphology: String(info.currentMorphology || "").trim(),
+        route: String(info.route || "").trim(),
+        imageUrl: info.imageUrl
+      });
+      variantImageCatalog.set(
+        `${entry}/${morphology}/${region}`,
+        new URL(info.imageUrl, document.baseURI).href
+      );
+    }
+    return variantImageCatalog;
+  }
   const source = new URL(
     "_external/kg-web-cdn.akamaized.net/master/worldx/wiki-frontend/_nuxt/aniimo-variants-pt.json",
     document.baseURI
@@ -1254,13 +1372,23 @@ async function loadVariantImageCatalog() {
     if (!response.ok) throw new Error(`Não foi possível carregar imagens das variantes (${response.status}).`);
     const variants = await response.json();
     variantImageCatalog = new Map();
+    variantCatalogEntries = [];
     for (const variant of variants) {
       const info = variant?.searchKey;
       const entry = String(info?.entryId || "").padStart(3, "0");
+      const region = String(info?.regionId || "");
       const morphology = String(info?.currentMorphology || "").trim().toLowerCase().replace(/\s+/g, "-");
       if (!entry || !morphology || !info?.imageUrl) continue;
+      variantCatalogEntries.push({
+        entry,
+        region,
+        name: String(info.name || "").trim(),
+        morphology: String(info.currentMorphology || "").trim(),
+        route: String(info.route || "").trim(),
+        imageUrl: info.imageUrl
+      });
       variantImageCatalog.set(
-        `${entry}/${morphology}`,
+        `${entry}/${morphology}/${region}`,
         new URL(info.imageUrl, document.baseURI).href
       );
     }
@@ -1271,6 +1399,118 @@ async function loadVariantImageCatalog() {
 
 function variantImageSrc(path) {
   return variantImageCatalog?.get(variantImageKey(path)) || "";
+}
+
+function variantLabelPt(morphology) {
+  const labels = {
+    "Basic Form": "Forma Básica",
+    "Bay Form": "Forma de Baía",
+    "Beach Form": "Forma de Praia",
+    "Cloudmist Form": "Forma de Névoa",
+    "Coastal Form": "Forma Costeira",
+    "Coraldune Form": "Forma de Duna de Coral",
+    "Flowerfield Form": "Forma de Campo Florido",
+    "Forest Form": "Forma de Floresta",
+    "Grassland Form": "Forma de Pradaria",
+    "Grotto Form": "Forma de Gruta",
+    "Highland Form": "Forma de Planalto",
+    "Mountain Form": "Forma de Montanha",
+    "Mudflat Form": "Forma de Lodaçal",
+    "Nighttime Form": "Forma Noturna",
+    "Plateau Form": "Forma de Planalto",
+    "Timberline Form": "Forma arbórea",
+    "Prismana Form": "Forma Prismana",
+    "Thunderstorm Form": "Forma de Trovoada",
+    "Snowfield Form": "Forma de Campo Nevado",
+    "Rainfall Form": "Forma Chuvosa",
+    "Reefspire Form": "Forma de Recife",
+    "Seacliff Form": "Forma de Falésia Marinha",
+    "Springwater Form": "Forma de Água de Nascente",
+    "Tempest Form": "Forma Tempestuosa",
+    "Towerwood Form": "Forma de Bosque",
+    "Umbrais Form": "Forma Umbrais",
+    "Valley Form": "Forma de Vale",
+    "Waterfall Form": "Forma de Cachoeira"
+  };
+  return labels[morphology] || morphology;
+}
+
+function entryFromCard(card) {
+  const match = canonicalPath(card).match(/\/item\/(\d+)/);
+  return match ? match[1].padStart(3, "0") : "";
+}
+
+function regionFromPath(path) {
+  return normalizeAniimoPath(path).match(/\/item\/\d+\/[^/]+\/(\d+)$/)?.[1] || "";
+}
+
+function ensureVariantCards(grid) {
+  if (!variantCatalogEntries.length) return 0;
+
+  let added = 0;
+  const existingRoutes = new Set(
+    [...grid.querySelectorAll(":scope > a.aniimo-item-container")]
+      .map(card => String(card.getAttribute("href") || "")
+        .replace(/^\/+/, "")
+        .replace(/\/$/, ""))
+  );
+
+  for (const variant of variantCatalogEntries) {
+    if (!variant.route || variant.morphology === "Basic Form") continue;
+    if (/prismana/i.test(variant.morphology) || /prismana/i.test(variant.route)) continue;
+    if (isHiddenAniimoName(variant.name)) continue;
+
+    const regionSuffix = variant.region ? `/${variant.region}` : "";
+    const route = `pt/item/${variant.entry}/${variant.route}${regionSuffix}`;
+    if (existingRoutes.has(route)) continue;
+
+    const baseCard = [...grid.querySelectorAll(":scope > a.aniimo-item-container")]
+      .find(card => entryFromCard(card) === variant.entry &&
+        regionFromPath(canonicalPath(card)) === variant.region);
+    if (!baseCard) continue;
+
+    const clone = baseCard.cloneNode(true);
+    clone.removeAttribute("data-account-profile-clone");
+    clone.removeAttribute("data-account-ui-add");
+    clone.removeAttribute("data-account-ui-remove");
+    clone.removeAttribute("data-account-ui-count");
+    clone.querySelectorAll(".account-add-button, .account-remove-button, .account-count-badge")
+      .forEach(control => control.remove());
+    clone.dataset.accountVariantCard = "true";
+    clone.setAttribute("href", route);
+
+    const name = clone.querySelector(".text-center span");
+    if (name) name.textContent = variant.name;
+
+    const textCenter = clone.querySelector(".text-center");
+    if (textCenter) {
+      let label = textCenter.querySelector(".account-variant-label");
+      if (!label) {
+        label = document.createElement("span");
+        label.className = "account-variant-label";
+        textCenter.appendChild(label);
+      }
+      label.textContent = variantLabelPt(variant.morphology);
+    }
+
+    const imageContainer = clone.querySelector(".aniimo-item-top-image");
+    if (imageContainer) {
+      let image = imageContainer.querySelector("img");
+      if (!image) {
+        image = document.createElement("img");
+        imageContainer.appendChild(image);
+      }
+      image.src = new URL(variant.imageUrl, document.baseURI).href;
+      image.alt = `${variant.name} - ${variantLabelPt(variant.morphology)}`;
+    }
+
+    grid.appendChild(clone);
+    existingRoutes.add(route);
+    added++;
+  }
+
+  if (added) umbralsCatalogCache = null;
+  return added;
 }
 
 function normalizeAniimoPath(value) {
@@ -1546,14 +1786,67 @@ function configureAniimoFilters() {
   if (variantsFilter) variantsFilter.hidden = true;
   else if (variants) variants.hidden = true;
 
+  for (const season of ["1000", "1001"]) {
+    const option = document.querySelector(`.aniimo-options-countryNames-${season}`);
+    if (option) option.classList.add("account-season-filter-hidden");
+  }
+
+  const regionOptions = [
+    ["300001", "plains"],
+    ["300301", "islands"]
+  ];
+  for (const [regionId, region] of regionOptions) {
+    const option = document.querySelector(`.aniimo-options-countryNames-${regionId}`);
+    option?.classList.toggle("is-selected", activeAniimoRegionFilter === region);
+  }
+
   const umbrals = document.querySelector(".aniimo-options-umbrals-show");
-  if (!umbrals) return;
-  // Os Umbrals fazem parte fixa da coleção; o controle não deve permitir
-  // desativá-los na lista principal nem nos perfis públicos.
-  if (!umbrals.classList.contains("is-selected")) umbrals.click();
-  const umbralsFilter = umbrals.closest(".wiki-container-content-filter-item");
-  if (umbralsFilter) umbralsFilter.hidden = true;
-  else umbrals.hidden = true;
+  if (umbrals) {
+    // Os Umbrals fazem parte fixa da coleção; o controle não deve permitir
+    // desativá-los na lista principal nem nos perfis públicos.
+    if (!umbrals.classList.contains("is-selected")) umbrals.click();
+    const umbralsFilter = umbrals.closest(".wiki-container-content-filter-item");
+    if (umbralsFilter) umbralsFilter.hidden = true;
+    else umbrals.hidden = true;
+  }
+}
+
+function aniimoRegionForCard(card) {
+  const entry = Number(canonicalPath(card).match(/\/item\/(\d+)/)?.[1]);
+  return (entry >= 1 && entry <= 81) || entry === 10007 || entry === 11001
+    ? "plains"
+    : "islands";
+}
+
+function applyAniimoRegionFilter() {
+  const grid = document.querySelector(".aniimo-list-grid");
+  if (!grid) return;
+  for (const card of grid.querySelectorAll(":scope > a.aniimo-item-container")) {
+    const hide = activeAniimoRegionFilter &&
+      aniimoRegionForCard(card) !== activeAniimoRegionFilter;
+    card.classList.toggle("account-region-filter-hidden", Boolean(hide));
+  }
+}
+
+function handleAniimoRegionFilter(event) {
+  const option = event.target.closest?.(
+    ".aniimo-options-countryNames-300001, .aniimo-options-countryNames-300301"
+  );
+  if (!option) return false;
+
+  event.preventDefault();
+  event.stopPropagation();
+  event.stopImmediatePropagation();
+
+  const selectedRegion = option.classList.contains("aniimo-options-countryNames-300001")
+    ? "plains"
+    : "islands";
+  activeAniimoRegionFilter = activeAniimoRegionFilter === selectedRegion
+    ? null
+    : selectedRegion;
+  configureAniimoFilters();
+  renderGrid();
+  return true;
 }
 
 async function enableVariantsForProfile() {
@@ -1562,7 +1855,6 @@ async function enableVariantsForProfile() {
   const grid = await waitForGrid();
   if (!button) return;
   if (button.classList.contains("is-selected")) {
-    ensureJaguaraunUmbralCard(grid);
     cacheUmbralsCatalogPaths();
     return;
   }
@@ -1573,7 +1865,6 @@ async function enableVariantsForProfile() {
     const cardCount = grid.querySelectorAll(":scope > a.aniimo-item-container").length;
     if (variantsSelected && cardCount > 130) {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      ensureJaguaraunUmbralCard(grid);
       cacheUmbralsCatalogPaths();
       return;
     }
@@ -1663,6 +1954,7 @@ async function removeCopy(anchor) {
 
 function bindCardActions() {
   document.addEventListener("click", async event => {
+    if (handleAniimoRegionFilter(event)) return;
     if (event.target.closest?.(".aniimo-options-umbrals-show")) {
       requestAnimationFrame(hideNonUmbralsFromUmbralsFilter);
     }
@@ -1917,6 +2209,19 @@ async function initialize() {
     observeGrid(document.querySelector(".aniimo-list-grid"));
     await enableVariantsForProfile();
     renderGrid();
+    ensureVariantCards(document.querySelector(".aniimo-list-grid"));
+    window.setInterval(() => {
+      ensureVariantCards(document.querySelector(".aniimo-list-grid"));
+    }, 2000);
+    // O catálogo complementar melhora a correspondência das formas Prismana,
+    // mas a grade e as imagens base também precisam funcionar ao abrir o HTML
+    // diretamente pelo disco, onde fetch(file://) é bloqueado pelo navegador.
+    loadVariantImageCatalog()
+      .then(() => {
+        ensureVariantCards(document.querySelector(".aniimo-list-grid"));
+        renderGrid();
+      })
+      .catch(error => console.warn("Catálogo de variantes indisponível; usando os dados da própria wiki.", error));
     if (session && configured) await restoreSession();
     if (query.has("profile")) await activateProfileRoute(query.get("profile") || "");
   } catch (error) {

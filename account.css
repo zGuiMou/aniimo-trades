@@ -1,9 +1,10 @@
 .account-toolbar {
   position: fixed;
   z-index: 10020;
-  top: 12px;
-  right: 12px;
+  top: 68px;
+  right: max(calc((100vw - 978px) / 2 + 20px), 12px);
   display: flex;
+  flex-shrink: 0;
   gap: 8px;
   align-items: center;
   font: 14px/1.3 Arial, sans-serif;
@@ -45,6 +46,11 @@
 
 .aniimo-options-variants-all,
 .wiki-container-content-filter-item:has(.aniimo-options-variants-all) {
+  display: none !important;
+}
+
+.account-season-filter-hidden,
+.account-region-filter-hidden {
   display: none !important;
 }
 
@@ -118,8 +124,17 @@
   transition: opacity .16s ease, transform .16s ease;
 }
 
+.account-variant-label {
+  display: block;
+  margin-top: 2px;
+  color: #5d5b72;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
 .account-not-owned:hover {
-  opacity: .7;
+  opacity: .75;
 }
 
 .account-profile-panel {
@@ -597,7 +612,6 @@
 
 @media (max-width: 600px) {
   .account-toolbar {
-    top: 8px;
     right: 8px;
     gap: 5px;
   }
@@ -633,6 +647,22 @@
 
   .account-trade-card {
     min-height: 158px;
+  }
+}
+
+@media (max-width: 767px) {
+  .account-toolbar {
+    top: 50px;
+  }
+
+  .main-content {
+    padding-top: 84px !important;
+  }
+}
+
+@media (min-width: 768px) {
+  .main-content {
+    padding-top: 104px !important;
   }
 }
 
