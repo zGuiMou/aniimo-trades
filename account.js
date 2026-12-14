@@ -438,7 +438,7 @@ function renderToolbar() {
     const ranking = document.createElement("button");
     ranking.type = "button";
     ranking.dataset.accountAction = "ranking";
-    ranking.textContent = "Troca de Umbral Global";
+    ranking.textContent = "Troca Global";
     toolbar.append(ranking);
   }
   if (currentUser && ownProfile) {
@@ -463,7 +463,7 @@ function openRanking() {
   const modal = modalShell(`
     <section class="account-modal account-directory-modal" role="dialog" aria-modal="true" aria-labelledby="account-directory-title">
       <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>
-      <h2 id="account-directory-title">Troca de Umbral Global</h2>
+      <h2 id="account-directory-title">Troca Global</h2>
       <p>Compare coleções, descubra Umbrais repetidos e Aniimos exclusivos para negociar.</p>
       <button type="button" data-find-umbral-trades>Ver Umbrais repetidos disponíveis</button>
       <label class="account-directory-search">Buscar usuario
@@ -526,7 +526,7 @@ function openRanking() {
     tradeButton.className = "account-ranking-trade-button";
     tradeButton.textContent = profile.id === currentUser?.id
       ? "Sua coleção"
-      : "Comparar Umbrais para troca";
+      : "Troca";
     tradeButton.disabled = profile.id === currentUser?.id;
     tradeButton.addEventListener("click", () => openUmbralTradeComparison(profile, modal));
     entry.append(rank, avatar, name, progress, profileButton, tradeButton);
@@ -677,11 +677,16 @@ async function openUmbralTradeComparison(profile, rankingModal) {
       <h2 id="account-umbral-comparison-title">Troca de Umbrais com @${profile.username}</h2>
       <p>Compare repetidos exclusivos e Aniimos que somente uma das coleções possui.</p>
       <p class="account-modal-message" data-umbral-comparison-message aria-live="polite">Carregando coleções…</p>
+      <div class="account-umbral-comparison-tabs" role="tablist" aria-label="Tipo de comparação">
+        <button type="button" role="tab" aria-selected="true" data-umbral-comparison-tab="repetidos">Repetidos</button>
+        <button type="button" role="tab" aria-selected="false" data-umbral-comparison-tab="exclusivos">Exclusivos</button>
+      </div>
       <div class="account-umbral-comparison-content" data-umbral-comparison-content></div>
     </section>
   `);
   const message = modal.querySelector("[data-umbral-comparison-message]");
   const content = modal.querySelector("[data-umbral-comparison-content]");
+  const tabs = [...modal.querySelectorAll("[data-umbral-comparison-tab]")];
   try {
     const [theirRows] = await Promise.all([
       loadCopies(profile.id),
@@ -703,9 +708,10 @@ async function openUmbralTradeComparison(profile, rankingModal) {
     const mineExclusive = sortGroups([...mine.values()].filter(group => !theirKeys.has(group.key)));
     const theirExclusive = sortGroups([...theirs.values()].filter(group => !mineKeys.has(group.key)));
 
-    const appendSection = (title, description, sections) => {
+    const appendSection = (key, title, description, sections) => {
       const section = document.createElement("section");
       section.className = "account-umbral-comparison-section";
+      section.dataset.umbralComparisonSection = key;
       const heading = document.createElement("h3");
       heading.textContent = title;
       const intro = document.createElement("p");
@@ -734,10 +740,12 @@ async function openUmbralTradeComparison(profile, rankingModal) {
       }
       section.append(heading, intro, columns);
       content.append(section);
+      return section;
     };
 
     message.textContent = "";
     appendSection(
+      "repetidos",
       "Umbrais repetidos exclusivos",
       "Cópias repetidas que a outra pessoa ainda não possui.",
       [
@@ -746,6 +754,7 @@ async function openUmbralTradeComparison(profile, rankingModal) {
       ]
     );
     appendSection(
+      "exclusivos",
       "Aniimos exclusivos das coleções",
       "Inclui Aniimos com apenas uma cópia que a outra pessoa ainda não tem.",
       [
@@ -753,6 +762,20 @@ async function openUmbralTradeComparison(profile, rankingModal) {
         { title: `Somente @${profile.username} possui`, owner: `@${profile.username}`, groups: theirExclusive }
       ]
     );
+    const selectSection = key => {
+      for (const section of content.querySelectorAll("[data-umbral-comparison-section]")) {
+        section.hidden = section.dataset.umbralComparisonSection !== key;
+      }
+      for (const tab of tabs) {
+        const selected = tab.dataset.umbralComparisonTab === key;
+        tab.classList.toggle("is-active", selected);
+        tab.setAttribute("aria-selected", String(selected));
+      }
+    };
+    for (const tab of tabs) {
+      tab.addEventListener("click", () => selectSection(tab.dataset.umbralComparisonTab));
+    }
+    selectSection("repetidos");
   } catch (error) {
     message.textContent = error.message;
   }

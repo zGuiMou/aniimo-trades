@@ -427,13 +427,33 @@
 }
 
 .account-umbral-comparison-modal {
-  width: min(100%, 1080px);
+  width: min(100%, 1220px);
+}
+
+.account-umbral-comparison-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
+.account-umbral-comparison-tabs button {
+  min-width: 132px;
+  padding: 10px 16px !important;
+  background: #e7e5ef !important;
+  color: #45445d !important;
+  font-weight: 700;
+}
+
+.account-umbral-comparison-tabs button.is-active {
+  color: #fff !important;
+  background: #6e45b8 !important;
 }
 
 .account-umbral-comparison-content {
   display: grid;
   gap: 22px;
-  margin-top: 16px;
+  margin-top: 14px;
 }
 
 .account-umbral-comparison-section {
