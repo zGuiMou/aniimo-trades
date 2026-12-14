@@ -234,7 +234,7 @@
 
 .account-directory-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  grid-template-columns: 1fr;
   gap: 8px;
   min-height: 32px;
 }
@@ -247,12 +247,91 @@
 
 .account-directory-list .account-ranking-entry {
   display: grid;
-  gap: 7px;
+  grid-template-columns: auto 42px minmax(110px, .8fr) minmax(150px, 1.2fr);
+  gap: 10px;
+  align-items: center;
   min-width: 0;
   padding: 10px;
   color: #343348;
   background: #f3f2f7;
   text-align: left;
+}
+
+.account-ranking-podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  margin: 14px 0 16px;
+}
+
+.account-ranking-podium-entry {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 8px;
+  color: #343348;
+  background: #f3f2f7;
+  text-align: center;
+}
+
+.account-ranking-podium-entry[data-rank="1"] {
+  order: 2;
+  min-height: 184px;
+  background: linear-gradient(155deg, #fff6ca, #f4d46a);
+}
+
+.account-ranking-podium-entry[data-rank="2"] {
+  order: 1;
+  min-height: 158px;
+  background: linear-gradient(155deg, #f9fafc, #cbd2dd);
+}
+
+.account-ranking-podium-entry[data-rank="3"] {
+  order: 3;
+  min-height: 140px;
+  background: linear-gradient(155deg, #fde8d6, #d99a6c);
+}
+
+.account-ranking-position {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: #fff;
+  background: #6e45b8;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.account-ranking-podium-entry[data-rank="1"] .account-ranking-position {
+  min-width: 36px;
+  height: 36px;
+  background: #a97700;
+  font-size: 16px;
+}
+
+.account-ranking-avatar {
+  width: 42px;
+  height: 42px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #433466;
+  object-fit: cover;
+}
+
+.account-ranking-podium-entry .account-ranking-avatar {
+  width: 66px;
+  height: 66px;
+  box-shadow: 0 2px 8px rgba(61, 61, 81, .22);
+}
+
+.account-ranking-podium-entry[data-rank="1"] .account-ranking-avatar {
+  width: 82px;
+  height: 82px;
 }
 
 .account-ranking-entry strong,
@@ -269,6 +348,10 @@
   font-size: 11px;
 }
 
+.account-ranking-podium-entry .account-ranking-progress {
+  width: 100%;
+}
+
 .account-ranking-track {
   display: block;
   height: 7px;
@@ -282,6 +365,32 @@
   height: 100%;
   border-radius: inherit;
   background: linear-gradient(90deg, #6e45b8, #b778ff);
+}
+
+@media (max-width: 560px) {
+  .account-directory-list .account-ranking-entry {
+    grid-template-columns: auto 38px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .account-directory-list .account-ranking-entry .account-ranking-progress {
+    grid-column: 3;
+  }
+
+  .account-ranking-avatar {
+    width: 38px;
+    height: 38px;
+  }
+
+  .account-ranking-podium-entry .account-ranking-avatar {
+    width: 54px;
+    height: 54px;
+  }
+
+  .account-ranking-podium-entry[data-rank="1"] .account-ranking-avatar {
+    width: 66px;
+    height: 66px;
+  }
 }
 
 .account-umbral-trade-modal {

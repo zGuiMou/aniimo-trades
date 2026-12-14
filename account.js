@@ -24,8 +24,18 @@ const HIDDEN_ANIIMO_NAMES = new Set([
   "fulminte",
   "gingo",
   "infergon",
-  "caravap"
+  "inferlobo"
 ]);
+const DISPLAY_VARIANT_OVERRIDES = [
+  { searchKey: { entryId: "031", regionId: "", name: "Audeco", route: "snowfield-form", currentMorphology: "Snowfield Form", imageUrl: "https://worldx-website-cdn.aniimo.com/official-website/worldx/wiki_stage/init/Wiki_Aniimo_1044101.png" } },
+  { searchKey: { entryId: "031", regionId: "", name: "Audeco", route: "coastal-form", currentMorphology: "Coastal Form", imageUrl: "https://worldx-website-cdn.aniimo.com/official-website/worldx/wiki_stage/init/Wiki_Aniimo_1044102.png" } },
+  { searchKey: { entryId: "032", regionId: "", name: "Lupeco", route: "snowfield-form", currentMorphology: "Snowfield Form", imageUrl: "https://worldx-website-cdn.aniimo.com/official-website/worldx/wiki_stage/init/Wiki_Aniimo_1044301.png" } },
+  { searchKey: { entryId: "032", regionId: "", name: "Lupeco", route: "coastal-form", currentMorphology: "Coastal Form", imageUrl: "https://worldx-website-cdn.aniimo.com/official-website/worldx/wiki_stage/init/Wiki_Aniimo_1044302.png" } },
+  { searchKey: { entryId: "047", regionId: "", name: "Socauda", route: "valley-form", currentMorphology: "Valley Form", imageUrl: "https://worldx-website-cdn.aniimo.com/official-website/worldx/wiki_stage/init/Wiki_Aniimo_1051101.png" } },
+  { searchKey: { entryId: "047", regionId: "", name: "Socauda", route: "coastal-form", currentMorphology: "Coastal Form", imageUrl: "https://worldx-website-cdn.aniimo.com/official-website/worldx/wiki_stage/init/Wiki_Aniimo_1051102.png" } },
+  { searchKey: { entryId: "048", regionId: "", name: "Batecauda", route: "valley-form", currentMorphology: "Valley Form", imageUrl: "https://worldx-website-cdn.aniimo.com/official-website/worldx/wiki_stage/init/Wiki_Aniimo_1051201.png" } },
+  { searchKey: { entryId: "048", regionId: "", name: "Batecauda", route: "coastal-form", currentMorphology: "Coastal Form", imageUrl: "https://worldx-website-cdn.aniimo.com/official-website/worldx/wiki_stage/init/Wiki_Aniimo_1051202.png" } }
+];
 const secretKeySupplied = isSecretKey(SUPABASE_ANON_KEY);
 const configured = /^https:\/\//.test(SUPABASE_URL) &&
   Boolean(SUPABASE_ANON_KEY) && !secretKeySupplied;
@@ -122,6 +132,28 @@ function clearSession() {
   renderGrid();
 }
 
+function acceptMagicLinkSession() {
+  const params = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const accessToken = params.get("access_token");
+  const refreshToken = params.get("refresh_token");
+  if (!accessToken || !refreshToken) return false;
+  saveSession({
+    access_token: accessToken,
+    refresh_token: refreshToken,
+    expires_in: Number(params.get("expires_in") || 3600),
+    token_type: params.get("token_type") || "bearer"
+  });
+  history.replaceState(null, "", `${location.pathname}${location.search}`);
+  return true;
+}
+
+function magicLinkRedirectUrl() {
+  const target = new URL(location.href);
+  target.search = "";
+  target.hash = "";
+  return target.href;
+}
+
 function baseUrl() {
   return SUPABASE_URL.replace(/\/+$/, "");
 }
@@ -137,7 +169,11 @@ async function responseData(response) {
 }
 
 function apiError(data, fallback) {
-  return data?.msg || data?.message || data?.error_description || data?.error || fallback;
+  const message = data?.msg || data?.message || data?.error_description || data?.error;
+  if (/unable to validate email address:\s*invalid format/i.test(message || "")) {
+    return "Informe um endereço de e-mail válido.";
+  }
+  return message || fallback;
 }
 
 async function authRequest(path, body, token = SUPABASE_ANON_KEY, method = "POST") {
@@ -434,47 +470,72 @@ function openRanking() {
         <input type="search" data-directory-search placeholder="Nome de usuario" autocomplete="off">
       </label>
       <p class="account-modal-message" data-directory-message aria-live="polite"></p>
+      <div class="account-ranking-podium" data-ranking-podium aria-label="Pódio do ranking"></div>
       <div class="account-directory-list" data-directory-list></div>
     </section>
   `);
   const list = modal.querySelector("[data-directory-list]");
+  const podium = modal.querySelector("[data-ranking-podium]");
   const message = modal.querySelector("[data-directory-message]");
   const search = modal.querySelector("[data-directory-search]");
   const findTrades = modal.querySelector("[data-find-umbral-trades]");
   findTrades.disabled = true;
   message.textContent = "Carregando ranking…";
   let profiles = [];
+  const rankingEntry = (profile, isPodium = false) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `account-ranking-entry${isPodium ? " account-ranking-podium-entry" : ""}`;
+    button.dataset.rank = String(profile.rank);
+
+    const rank = document.createElement("span");
+    rank.className = "account-ranking-position";
+    rank.textContent = `${profile.rank}°`;
+
+    const avatar = document.createElement("img");
+    avatar.className = "account-ranking-avatar";
+    const avatarCosmetic = cosmeticById(profile.avatar_id || "avatar_1");
+    const avatarUrl = cosmeticUrl(avatarCosmetic);
+    if (avatarUrl) avatar.src = avatarUrl;
+    avatar.alt = `Foto de perfil de @${profile.username}`;
+
+    const name = document.createElement("strong");
+    name.textContent = `@${profile.username}`;
+    const progress = document.createElement("span");
+    progress.className = "account-ranking-progress";
+    const label = document.createElement("span");
+    label.textContent = `${profile.current}/${profile.total} Umbrais (${profile.percent}%)`;
+    const track = document.createElement("span");
+    track.className = "account-ranking-track";
+    const fill = document.createElement("span");
+    fill.className = "account-ranking-fill";
+    fill.style.width = `${profile.percent}%`;
+    track.append(fill);
+    progress.append(label, track);
+    button.append(rank, avatar, name, progress);
+    button.addEventListener("click", () => {
+      closeModal(modal);
+      navigateToProfile(profile.username);
+    });
+    return button;
+  };
   const render = () => {
     const term = search.value.trim().toLowerCase();
     const matches = profiles.filter(profile => profile.username.includes(term));
     list.replaceChildren();
+    podium.replaceChildren();
     if (!matches.length) {
       list.textContent = term ? "Nenhum usuario encontrado." : "Ainda nao ha usuarios para mostrar.";
       return;
     }
-    for (const profile of matches) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "account-ranking-entry";
-      const name = document.createElement("strong");
-      name.textContent = `@${profile.username}`;
-      const progress = document.createElement("span");
-      progress.className = "account-ranking-progress";
-      const label = document.createElement("span");
-      label.textContent = `${profile.current}/${profile.total} Umbrais (${profile.percent}%)`;
-      const track = document.createElement("span");
-      track.className = "account-ranking-track";
-      const fill = document.createElement("span");
-      fill.className = "account-ranking-fill";
-      fill.style.width = `${profile.percent}%`;
-      track.append(fill);
-      progress.append(label, track);
-      button.append(name, progress);
-      button.addEventListener("click", () => {
-        closeModal(modal);
-        navigateToProfile(profile.username);
-      });
-      list.append(button);
+    if (!term) {
+      for (const position of [2, 1, 3]) {
+        const profile = profiles[position - 1];
+        if (profile) podium.append(rankingEntry(profile, true));
+      }
+    }
+    for (const profile of term ? matches : profiles.slice(3)) {
+      list.append(rankingEntry(profile));
     }
   };
   search.addEventListener("input", render);
@@ -493,7 +554,7 @@ function openRanking() {
       return { ...profile, current: captured, total, percent };
     }).sort((first, second) =>
       second.current - first.current || first.username.localeCompare(second.username, "pt-BR")
-    );
+    ).map((profile, index) => ({ ...profile, rank: index + 1 }));
     message.textContent = "";
     findTrades.disabled = false;
     render();
@@ -582,94 +643,36 @@ function openAuthModal() {
       <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">×</button>
       <h2 id="account-auth-title">Entrar na coleção</h2>
       <form class="account-form" novalidate>
-        <label data-signup-field>Nome de usuário
-          <input name="username" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}">
-        </label>
         <label>E-mail
           <input name="email" type="email" autocomplete="email" required>
         </label>
-        <label>Senha
-          <input name="password" type="password" autocomplete="current-password" minlength="8" required>
-        </label>
         <p class="account-modal-message" aria-live="polite"></p>
         <div class="account-modal-actions">
-          <button type="submit" data-submit>Entrar</button>
-          <button type="button" data-toggle-mode>Criar conta</button>
+          <button type="submit" data-submit>Enviar link de acesso</button>
         </div>
       </form>
     </section>
   `);
   const form = modal.querySelector("form");
-  const username = form.elements.username;
-  const password = form.elements.password;
-  const title = modal.querySelector("#account-auth-title");
   const submit = modal.querySelector("[data-submit]");
-  const toggle = modal.querySelector("[data-toggle-mode]");
-  let mode = "login";
-
-  const updateMode = () => {
-    const signup = mode === "signup";
-    title.textContent = signup ? "Criar conta" : "Entrar na coleção";
-    modal.querySelector("[data-signup-field]").hidden = !signup;
-    username.required = signup;
-    password.autocomplete = signup ? "new-password" : "current-password";
-    submit.textContent = signup ? "Criar conta" : "Entrar";
-    toggle.textContent = signup ? "Já tenho conta" : "Criar conta";
-    modalMessage(modal, "");
-  };
-
-  toggle.addEventListener("click", () => {
-    mode = mode === "login" ? "signup" : "login";
-    updateMode();
-  });
   form.addEventListener("submit", async event => {
     event.preventDefault();
     modalMessage(modal, "");
     const email = form.elements.email.value.trim();
-    const passwordValue = form.elements.password.value;
-    const usernameValue = form.elements.username.value.trim().toLowerCase();
-    if (mode === "signup" && !/^[a-zA-Z0-9_]{3,24}$/.test(usernameValue)) {
-      modalMessage(modal, "Use de 3 a 24 letras, números ou _ no nome de usuário.");
-      return;
-    }
-    if (passwordValue.length < 8) {
-      modalMessage(modal, "A senha deve ter pelo menos 8 caracteres.");
-      return;
-    }
     submit.disabled = true;
     try {
-      if (mode === "signup") {
-        const result = await authRequest("/auth/v1/signup", {
-          email,
-          password: passwordValue,
-          data: { username: usernameValue }
-        });
-        if (result?.access_token) {
-          await completeLogin(result);
-          closeModal(modal);
-          showToast("Conta criada.");
-        } else {
-          modalMessage(modal, "Conta criada. Confirme seu e-mail e depois entre.", true);
-          mode = "login";
-          updateMode();
-          modalMessage(modal, "Conta criada. Confirme seu e-mail e depois entre.", true);
-        }
-      } else {
-        const result = await authRequest("/auth/v1/token?grant_type=password", {
-          email,
-          password: passwordValue
-        });
-        await completeLogin(result);
-        closeModal(modal);
-        showToast("Login realizado.");
-      }
+      await authRequest("/auth/v1/otp", {
+        email,
+        create_user: true,
+        options: { emailRedirectTo: magicLinkRedirectUrl() }
+      });
+      modalMessage(modal, "Se o e-mail puder receber acesso, enviamos um link de confirmação.", true);
     } catch (error) {
       modalMessage(modal, error.message, false);
     } finally {
       submit.disabled = false;
     }
   });
-  updateMode();
   form.elements.email.focus();
 }
 
@@ -1340,7 +1343,7 @@ async function loadVariantImageCatalog() {
   if (variantImageCatalog) return variantImageCatalog;
   if (variantImageCatalogPromise) return variantImageCatalogPromise;
   if (Array.isArray(window.ANIIMO_VARIANTS_PT)) {
-    const variants = window.ANIIMO_VARIANTS_PT;
+    const variants = [...window.ANIIMO_VARIANTS_PT, ...DISPLAY_VARIANT_OVERRIDES];
     variantImageCatalog = new Map();
     variantCatalogEntries = [];
     for (const variant of variants) {
@@ -1370,7 +1373,7 @@ async function loadVariantImageCatalog() {
   );
   variantImageCatalogPromise = fetch(source).then(async response => {
     if (!response.ok) throw new Error(`Não foi possível carregar imagens das variantes (${response.status}).`);
-    const variants = await response.json();
+    const variants = [...await response.json(), ...DISPLAY_VARIANT_OVERRIDES];
     variantImageCatalog = new Map();
     variantCatalogEntries = [];
     for (const variant of variants) {
@@ -1812,7 +1815,11 @@ function configureAniimoFilters() {
 }
 
 function aniimoRegionForCard(card) {
-  const entry = Number(canonicalPath(card).match(/\/item\/(\d+)/)?.[1]);
+  const path = canonicalPath(card);
+  const country = path.match(/\/(\d+)$/)?.[1];
+  if (country === "300001") return "plains";
+  if (country === "300301") return "islands";
+  const entry = Number(path.match(/\/item\/(\d+)/)?.[1]);
   return (entry >= 1 && entry <= 81) || entry === 10007 || entry === 11001
     ? "plains"
     : "islands";
@@ -1847,6 +1854,14 @@ function handleAniimoRegionFilter(event) {
   configureAniimoFilters();
   renderGrid();
   return true;
+}
+
+function bindAniimoRegionFilters() {
+  // A wiki também escuta esses botões. No capture, nossa seleção é aplicada
+  // antes de o componente original recriar a grade e desfazer o filtro.
+  document.addEventListener("click", event => {
+    handleAniimoRegionFilter(event);
+  }, true);
 }
 
 async function enableVariantsForProfile() {
@@ -1954,7 +1969,6 @@ async function removeCopy(anchor) {
 
 function bindCardActions() {
   document.addEventListener("click", async event => {
-    if (handleAniimoRegionFilter(event)) return;
     if (event.target.closest?.(".aniimo-options-umbrals-show")) {
       requestAnimationFrame(hideNonUmbralsFromUmbralsFilter);
     }
@@ -2200,7 +2214,9 @@ async function restoreSession() {
 }
 
 async function initialize() {
+  const signedInFromMagicLink = acceptMagicLinkSession();
   renderToolbar();
+  bindAniimoRegionFilters();
   bindCardActions();
   startGridObserver();
   try {
@@ -2222,7 +2238,10 @@ async function initialize() {
         renderGrid();
       })
       .catch(error => console.warn("Catálogo de variantes indisponível; usando os dados da própria wiki.", error));
-    if (session && configured) await restoreSession();
+    if (session && configured) {
+      await restoreSession();
+      if (signedInFromMagicLink) showToast("E-mail confirmado. Login realizado.");
+    }
     if (query.has("profile")) await activateProfileRoute(query.get("profile") || "");
   } catch (error) {
     showToast(error.message, true);

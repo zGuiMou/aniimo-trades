@@ -170,7 +170,10 @@ set search_path = public
 as $$
 begin
   insert into public.profiles (id, username)
-  values (new.id, lower(trim(new.raw_user_meta_data ->> 'username')));
+  values (
+    new.id,
+    'user_' || replace(substring(new.id::text from 1 for 8), '-', '')
+  );
   return new;
 end;
 $$;

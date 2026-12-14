@@ -6,10 +6,11 @@ O site continua estÃ¡tico; o Supabase fornece autenticaÃ§Ã£o e armazenamen
 2. No SQL Editor do projeto, execute [`supabase-schema.sql`](./supabase-schema.sql).
 3. Copie a Project URL e a chave pÃºblica (anon/publishable) para `supabase-config.js`.
    NÃ£o use nem publique a chave `service_role`.
-4. Em **Authentication â†’ URL Configuration**, configure o domÃ­nio do site como Site URL e adicione tambÃ©m os endereÃ§os de redirecionamento usados no desenvolvimento.
-5. Publique novamente os arquivos estÃ¡ticos.
+4. Em **Authentication â†’ URL Configuration**, configure o domÃ­nio do site como Site URL e adicione tambÃ©m os endereÃ§os de redirecionamento usados no desenvolvimento. O endereÃ§o exato para o qual o link mÃ¡gico retorna precisa estar na lista de Redirect URLs.
+5. Em **Authentication â†’ Providers â†’ Email**, mantenha o provedor de e-mail habilitado e configure o envio de e-mail do projeto.
+6. Publique novamente os arquivos estÃ¡ticos.
 
-O cadastro exige e-mail, senha e nome de usuÃ¡rio Ãºnico. Se a confirmaÃ§Ã£o de e-mail estiver habilitada no Supabase, a pessoa precisarÃ¡ confirmar o endereÃ§o antes de entrar.
+O acesso usa link mÃ¡gico: a pessoa informa somente o e-mail e recebe um link para confirmar e entrar, sem senha. Para novas contas, o banco cria automaticamente um nome de usuÃ¡rio pÃºblico Ãºnico no formato `user_XXXXXXXX`; os perfis jÃ¡ existentes nÃ£o sÃ£o alterados.
 
 Os perfis pÃºblicos mostram o nome de usuÃ¡rio, a coleÃ§Ã£o e os status inatos. E-mail e senha nÃ£o sÃ£o armazenados nas tabelas pÃºblicas. Cada cÃ³pia Ã© uma linha independente, com seis valores de status entre 0 e 20. As polÃ­ticas RLS permitem leitura pÃºblica das coleÃ§Ãµes, mas somente o dono autenticado pode inserir, editar ou remover cÃ³pias.
 
