@@ -1408,6 +1408,7 @@ function mountProfilePanel() {
   const collectionStatus = profilePanel.querySelector("[data-collection-status]");
   const collectionStatusText = collectionStatusLabel(viewingProfile);
   collectionStatus.hidden = !collectionStatusText;
+  collectionStatus.classList.toggle("is-outdated", viewingProfile?.collection_status === "outdated");
   if (collectionStatus.textContent !== collectionStatusText) collectionStatus.textContent = collectionStatusText;
   // A aplicação visual pública fica isolada do carregamento da grade; o editor
   // continua com preview em tempo real sem comprometer esta rota.

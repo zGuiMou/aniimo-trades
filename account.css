@@ -182,11 +182,17 @@
 .account-collection-status {
   flex: 1 1 100%;
   padding: 9px 12px;
-  border: 1px solid #9b77cb;
+  border: 1px solid #68a877;
   border-radius: 8px;
-  color: #4c286e;
-  background: #f4ecff;
+  color: #17652a;
+  background: #e9f8ed;
   font-weight: 700;
+}
+
+.account-collection-status.is-outdated {
+  border-color: #d88484;
+  color: #9b2525;
+  background: #fff0f0;
 }
 
 .account-profile-panel label {
