@@ -438,7 +438,7 @@ function renderToolbar() {
     const ranking = document.createElement("button");
     ranking.type = "button";
     ranking.dataset.accountAction = "ranking";
-    ranking.textContent = "Ranking";
+    ranking.textContent = "Troca de Umbral Global";
     toolbar.append(ranking);
   }
   if (currentUser && ownProfile) {
@@ -463,9 +463,9 @@ function openRanking() {
   const modal = modalShell(`
     <section class="account-modal account-directory-modal" role="dialog" aria-modal="true" aria-labelledby="account-directory-title">
       <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>
-      <h2 id="account-directory-title">Ranking de Umbrais</h2>
-      <p>Progresso de cada colecao publica na captura de Aniimos Umbrais.</p>
-      <button type="button" data-find-umbral-trades>Encontrar Umbrais para troca</button>
+      <h2 id="account-directory-title">Troca de Umbral Global</h2>
+      <p>Compare coleções, descubra Umbrais repetidos e Aniimos exclusivos para negociar.</p>
+      <button type="button" data-find-umbral-trades>Ver Umbrais repetidos disponíveis</button>
       <label class="account-directory-search">Buscar usuario
         <input type="search" data-directory-search placeholder="Nome de usuario" autocomplete="off">
       </label>
@@ -483,10 +483,9 @@ function openRanking() {
   message.textContent = "Carregando ranking…";
   let profiles = [];
   const rankingEntry = (profile, isPodium = false) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = `account-ranking-entry${isPodium ? " account-ranking-podium-entry" : ""}`;
-    button.dataset.rank = String(profile.rank);
+    const entry = document.createElement("article");
+    entry.className = `account-ranking-entry${isPodium ? " account-ranking-podium-entry" : ""}`;
+    entry.dataset.rank = String(profile.rank);
 
     const rank = document.createElement("span");
     rank.className = "account-ranking-position";
@@ -512,12 +511,26 @@ function openRanking() {
     fill.style.width = `${profile.percent}%`;
     track.append(fill);
     progress.append(label, track);
-    button.append(rank, avatar, name, progress);
-    button.addEventListener("click", () => {
+
+    const profileButton = document.createElement("button");
+    profileButton.type = "button";
+    profileButton.className = "account-ranking-profile-button";
+    profileButton.textContent = "Ver perfil";
+    profileButton.addEventListener("click", () => {
       closeModal(modal);
       navigateToProfile(profile.username);
     });
-    return button;
+
+    const tradeButton = document.createElement("button");
+    tradeButton.type = "button";
+    tradeButton.className = "account-ranking-trade-button";
+    tradeButton.textContent = profile.id === currentUser?.id
+      ? "Sua coleção"
+      : "Comparar Umbrais para troca";
+    tradeButton.disabled = profile.id === currentUser?.id;
+    tradeButton.addEventListener("click", () => openUmbralTradeComparison(profile, modal));
+    entry.append(rank, avatar, name, progress, profileButton, tradeButton);
+    return entry;
   };
   const render = () => {
     const term = search.value.trim().toLowerCase();
@@ -628,6 +641,118 @@ async function openUmbralTradeFinder(profiles, rankingModal) {
       result.append(owners);
       results.append(result);
     }
+  } catch (error) {
+    message.textContent = error.message;
+  }
+}
+
+function umbralCollectionGroups(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    if (row.background_mode !== "umbrais" || isHiddenAniimoName(row.display_name)) continue;
+    const key = speciesKey(row);
+    const group = groups.get(key) || {
+      key,
+      path: row.aniimo_path,
+      mode: "umbrais",
+      name: row.display_name,
+      count: 0
+    };
+    group.count += 1;
+    groups.set(key, group);
+  }
+  return groups;
+}
+
+async function openUmbralTradeComparison(profile, rankingModal) {
+  if (!currentUser || !ownProfile) {
+    openAuthModal();
+    return;
+  }
+  if (profile.id === currentUser.id) return;
+  closeModal(rankingModal);
+  const modal = modalShell(`
+    <section class="account-modal account-umbral-comparison-modal" role="dialog" aria-modal="true" aria-labelledby="account-umbral-comparison-title">
+      <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>
+      <h2 id="account-umbral-comparison-title">Troca de Umbrais com @${profile.username}</h2>
+      <p>Compare repetidos exclusivos e Aniimos que somente uma das coleções possui.</p>
+      <p class="account-modal-message" data-umbral-comparison-message aria-live="polite">Carregando coleções…</p>
+      <div class="account-umbral-comparison-content" data-umbral-comparison-content></div>
+    </section>
+  `);
+  const message = modal.querySelector("[data-umbral-comparison-message]");
+  const content = modal.querySelector("[data-umbral-comparison-content]");
+  try {
+    const [theirRows] = await Promise.all([
+      loadCopies(profile.id),
+      loadVariantImageCatalog().catch(error => console.warn("Catálogo de imagens indisponível.", error))
+    ]);
+    const mine = umbralCollectionGroups(ownRows);
+    const theirs = umbralCollectionGroups(theirRows || []);
+    const mineKeys = new Set(mine.keys());
+    const theirKeys = new Set(theirs.keys());
+    const sortGroups = groups => [...groups].sort((first, second) =>
+      first.name.localeCompare(second.name, "pt-BR") || first.key.localeCompare(second.key)
+    );
+    const mineDuplicates = sortGroups([...mine.values()].filter(group =>
+      group.count > 1 && !theirKeys.has(group.key)
+    ));
+    const theirDuplicates = sortGroups([...theirs.values()].filter(group =>
+      group.count > 1 && !mineKeys.has(group.key)
+    ));
+    const mineExclusive = sortGroups([...mine.values()].filter(group => !theirKeys.has(group.key)));
+    const theirExclusive = sortGroups([...theirs.values()].filter(group => !mineKeys.has(group.key)));
+
+    const appendSection = (title, description, sections) => {
+      const section = document.createElement("section");
+      section.className = "account-umbral-comparison-section";
+      const heading = document.createElement("h3");
+      heading.textContent = title;
+      const intro = document.createElement("p");
+      intro.textContent = description;
+      const columns = document.createElement("div");
+      columns.className = "account-umbral-comparison-columns";
+      for (const item of sections) {
+        const column = document.createElement("section");
+        const columnTitle = document.createElement("h4");
+        columnTitle.textContent = `${item.title} (${item.groups.length})`;
+        column.append(columnTitle);
+        if (!item.groups.length) {
+          const empty = document.createElement("p");
+          empty.className = "account-umbral-comparison-empty";
+          empty.textContent = "Nenhum Aniimo nesta lista.";
+          column.append(empty);
+        } else {
+          const cards = document.createElement("div");
+          cards.className = "account-umbral-comparison-cards";
+          for (const group of item.groups) {
+            cards.append(tradeCard(group, item.owner, tradeDetails(group)));
+          }
+          column.append(cards);
+        }
+        columns.append(column);
+      }
+      section.append(heading, intro, columns);
+      content.append(section);
+    };
+
+    message.textContent = "";
+    appendSection(
+      "Umbrais repetidos exclusivos",
+      "Cópias repetidas que a outra pessoa ainda não possui.",
+      [
+        { title: "Seus repetidos", owner: `@${ownProfile.username}`, groups: mineDuplicates },
+        { title: `Repetidos de @${profile.username}`, owner: `@${profile.username}`, groups: theirDuplicates }
+      ]
+    );
+    appendSection(
+      "Aniimos exclusivos das coleções",
+      "Inclui Aniimos com apenas uma cópia que a outra pessoa ainda não tem.",
+      [
+        { title: "Somente você possui", owner: `@${ownProfile.username}`, groups: mineExclusive },
+        { title: `Somente @${profile.username} possui`, owner: `@${profile.username}`, groups: theirExclusive }
+      ]
+    );
   } catch (error) {
     message.textContent = error.message;
   }

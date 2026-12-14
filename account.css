@@ -247,7 +247,7 @@
 
 .account-directory-list .account-ranking-entry {
   display: grid;
-  grid-template-columns: auto 42px minmax(110px, .8fr) minmax(150px, 1.2fr);
+  grid-template-columns: auto 42px minmax(110px, .8fr) minmax(150px, 1.2fr) auto auto;
   gap: 10px;
   align-items: center;
   min-width: 0;
@@ -255,6 +255,22 @@
   color: #343348;
   background: #f3f2f7;
   text-align: left;
+}
+
+.account-ranking-profile-button,
+.account-ranking-trade-button {
+  padding: 7px 9px !important;
+  font-size: 11px !important;
+  white-space: nowrap;
+}
+
+.account-ranking-trade-button {
+  background: #6e45b8 !important;
+}
+
+.account-ranking-trade-button:disabled {
+  cursor: default;
+  opacity: .55;
 }
 
 .account-ranking-podium {
@@ -334,6 +350,11 @@
   height: 82px;
 }
 
+.account-ranking-podium-entry .account-ranking-profile-button,
+.account-ranking-podium-entry .account-ranking-trade-button {
+  width: 100%;
+}
+
 .account-ranking-entry strong,
 .account-ranking-progress {
   overflow: hidden;
@@ -369,12 +390,20 @@
 
 @media (max-width: 560px) {
   .account-directory-list .account-ranking-entry {
-    grid-template-columns: auto 38px minmax(0, 1fr);
+    grid-template-columns: auto 38px minmax(0, 1fr) auto;
     gap: 8px;
   }
 
   .account-directory-list .account-ranking-entry .account-ranking-progress {
     grid-column: 3;
+  }
+
+  .account-directory-list .account-ranking-entry .account-ranking-profile-button {
+    grid-column: 3;
+  }
+
+  .account-directory-list .account-ranking-entry .account-ranking-trade-button {
+    grid-column: 1 / -1;
   }
 
   .account-ranking-avatar {
@@ -395,6 +424,60 @@
 
 .account-umbral-trade-modal {
   width: min(100%, 840px);
+}
+
+.account-umbral-comparison-modal {
+  width: min(100%, 1080px);
+}
+
+.account-umbral-comparison-content {
+  display: grid;
+  gap: 22px;
+  margin-top: 16px;
+}
+
+.account-umbral-comparison-section {
+  min-width: 0;
+}
+
+.account-umbral-comparison-section h3,
+.account-umbral-comparison-section h4 {
+  margin: 0 0 7px;
+}
+
+.account-umbral-comparison-section h3 {
+  font-size: 17px;
+}
+
+.account-umbral-comparison-section h4 {
+  font-size: 14px;
+}
+
+.account-umbral-comparison-section > p,
+.account-umbral-comparison-empty {
+  color: #77768a;
+}
+
+.account-umbral-comparison-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.account-umbral-comparison-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+
+.account-umbral-comparison-cards .account-trade-card {
+  min-height: 148px;
+}
+
+@media (max-width: 650px) {
+  .account-umbral-comparison-columns {
+    grid-template-columns: 1fr;
+  }
 }
 
 .account-umbral-trade-results {
