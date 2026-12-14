@@ -18,6 +18,9 @@ alter table public.profiles
   add column if not exists title_id text,
   add column if not exists description text not null default ''
     check (char_length(description) <= 160),
+  add column if not exists show_collection_status boolean not null default false,
+  add column if not exists collection_status text not null default 'updated'
+    check (collection_status in ('updated', 'outdated')),
   add column if not exists is_admin boolean not null default false;
 
 alter table public.profiles

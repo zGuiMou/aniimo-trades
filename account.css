@@ -172,11 +172,21 @@
 .account-customizer-preview > strong { position:absolute; left:138px; top:132px; }.account-customizer-preview > span { position:absolute; left:138px; top:156px; color:#f2d8ff; }
 .account-customizer-tabs,.account-customizer-items { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }.account-customizer-tabs .is-active,.account-cosmetic-item.is-selected { outline:3px solid #b778ff; }
 .account-cosmetic-item { display:grid; width:130px; min-height:84px; gap:4px; padding:5px!important; color:#343348!important; background:#eee!important; }.account-cosmetic-item img { width:100%; height:54px; object-fit:cover; }.account-cosmetic-item span { font-size:11px; }
-.account-profile-copy-editor { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0; }.account-profile-copy-editor label { display:grid; gap:5px; font-size:12px; font-weight:700; }.account-profile-copy-editor input,.account-profile-copy-editor textarea { box-sizing:border-box; width:100%; border:1px solid #c9c8d1; border-radius:7px; padding:9px; font:inherit; font-weight:400; }.account-profile-copy-editor textarea { min-height:70px; resize:vertical; }
+.account-profile-copy-editor { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0; }.account-profile-copy-editor label { display:grid; gap:5px; font-size:12px; font-weight:700; }.account-profile-copy-editor input,.account-profile-copy-editor textarea,.account-profile-copy-editor select { box-sizing:border-box; width:100%; border:1px solid #c9c8d1; border-radius:7px; padding:9px; font:inherit; font-weight:400; }.account-profile-copy-editor textarea { min-height:70px; resize:vertical; }.account-profile-copy-editor .account-collection-status-toggle { grid-template-columns:auto 1fr; align-items:center; gap:8px; font-weight:400; }.account-profile-copy-editor .account-collection-status-toggle input { width:18px; height:18px; padding:0; }
 
 .account-profile-panel p {
   flex: 1 1 100%;
   margin: 0;
+}
+
+.account-collection-status {
+  flex: 1 1 100%;
+  padding: 9px 12px;
+  border: 1px solid #9b77cb;
+  border-radius: 8px;
+  color: #4c286e;
+  background: #f4ecff;
+  font-weight: 700;
 }
 
 .account-profile-panel label {
@@ -265,16 +275,24 @@
   text-align: left;
 }
 
+.account-ranking-entry.has-profile-banner {
+  background-position: center;
+  background-size: cover;
+}
+
 .account-ranking-entry[data-rank="1"] {
-  background: #fff7d8;
+  border: 2px solid #d59b12;
+  box-shadow: 0 0 0 2px #fff4c7, 0 3px 10px #b17a1630;
 }
 
 .account-ranking-entry[data-rank="2"] {
-  background: #f1f4f7;
+  border: 2px solid #aeb6c2;
+  box-shadow: 0 0 0 2px #f6f8fa, 0 3px 10px #63708226;
 }
 
 .account-ranking-entry[data-rank="3"] {
-  background: #fff0e5;
+  border: 2px solid #b87333;
+  box-shadow: 0 0 0 2px #fff0e4, 0 3px 10px #8b542a26;
 }
 
 .account-ranking-profile-button,
@@ -366,13 +384,31 @@
   font-size: 16px;
 }
 
-.account-ranking-avatar {
+.account-ranking-avatar-wrap {
+  position: relative;
   width: 42px;
   height: 42px;
+}
+
+.account-ranking-avatar {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   border: 2px solid #fff;
   border-radius: 50%;
   background: #433466;
   object-fit: cover;
+}
+
+.account-ranking-avatar-frame {
+  position: absolute;
+  z-index: 1;
+  inset: -7%;
+  width: 114%;
+  height: 114%;
+  object-fit: contain;
+  pointer-events: none;
 }
 
 .account-ranking-podium-entry .account-ranking-avatar {
@@ -451,7 +487,7 @@
     grid-column: 3 / -1;
   }
 
-  .account-ranking-avatar {
+  .account-ranking-avatar-wrap {
     width: 38px;
     height: 38px;
   }
@@ -746,6 +782,16 @@
   height: 34px;
   padding: 0 !important;
   font-size: 22px !important;
+}
+
+.account-modal-back {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px !important;
+  font-size: 21px !important;
 }
 
 .account-form {
