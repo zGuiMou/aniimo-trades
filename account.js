@@ -248,7 +248,7 @@ async function authUser(retried = false) {
 }
 
 function profileQuery(field, value) {
-  const params = new URLSearchParams({ select: "id,username,collection_updated_at,avatar_id,frame_id,banner_id,title_id,is_admin", [field]: `eq.${value}`, limit: "1" });
+  const params = new URLSearchParams({ select: "id,username,description,collection_updated_at,avatar_id,frame_id,banner_id,title_id,is_admin", [field]: `eq.${value}`, limit: "1" });
   return `profiles?${params}`;
 }
 
@@ -275,14 +275,25 @@ async function findProfileByUsername(username) {
 async function loadProfiles() {
   const profiles = [];
   const pageSize = 1000;
+  let includeDescription = true;
   for (let offset = 0; ; offset += pageSize) {
     const params = new URLSearchParams({
-      select: "id,username,created_at,collection_updated_at,avatar_id,frame_id,banner_id,title_id,is_admin",
+      select: includeDescription
+        ? "id,username,description,created_at,collection_updated_at,avatar_id,frame_id,banner_id,title_id,is_admin"
+        : "id,username,created_at,collection_updated_at,avatar_id,frame_id,banner_id,title_id,is_admin",
       order: "username.asc",
       limit: String(pageSize),
       offset: String(offset)
     });
-    const page = await restRequest(`profiles?${params}`);
+    let page;
+    try {
+      page = await restRequest(`profiles?${params}`);
+    } catch (error) {
+      if (!includeDescription) throw error;
+      includeDescription = false;
+      offset -= pageSize;
+      continue;
+    }
     profiles.push(...(page || []));
     if (!page || page.length < pageSize) return profiles;
   }
@@ -465,7 +476,10 @@ function openRanking() {
       <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>
       <h2 id="account-directory-title">Troca Global</h2>
       <p>Compare coleções, descubra Umbrais repetidos e Aniimos exclusivos para negociar.</p>
-      <button type="button" data-find-umbral-trades>Ver Umbrais repetidos disponíveis</button>
+      <div class="account-global-trade-actions">
+        <button type="button" data-find-umbral-trades>Repetidos Global</button>
+        <button type="button" data-find-umbral-unique>Únicos Global</button>
+      </div>
       <label class="account-directory-search">Buscar usuario
         <input type="search" data-directory-search placeholder="Nome de usuario" autocomplete="off">
       </label>
@@ -479,12 +493,14 @@ function openRanking() {
   const message = modal.querySelector("[data-directory-message]");
   const search = modal.querySelector("[data-directory-search]");
   const findTrades = modal.querySelector("[data-find-umbral-trades]");
+  const findUnique = modal.querySelector("[data-find-umbral-unique]");
   findTrades.disabled = true;
+  findUnique.disabled = true;
   message.textContent = "Carregando ranking…";
   let profiles = [];
-  const rankingEntry = (profile, isPodium = false) => {
+  const rankingEntry = profile => {
     const entry = document.createElement("article");
-    entry.className = `account-ranking-entry${isPodium ? " account-ranking-podium-entry" : ""}`;
+    entry.className = "account-ranking-entry";
     entry.dataset.rank = String(profile.rank);
 
     const rank = document.createElement("span");
@@ -499,11 +515,14 @@ function openRanking() {
     avatar.alt = `Foto de perfil de @${profile.username}`;
 
     const name = document.createElement("strong");
-    name.textContent = `@${profile.username}`;
+    name.textContent = profile.username;
+    const description = document.createElement("span");
+    description.className = "account-ranking-description";
+    description.textContent = profile.description?.trim() || "Sem descrição.";
     const progress = document.createElement("span");
     progress.className = "account-ranking-progress";
     const label = document.createElement("span");
-    label.textContent = `${profile.current}/${profile.total} Umbrais (${profile.percent}%)`;
+    label.textContent = `${profile.percent}%`;
     const track = document.createElement("span");
     track.className = "account-ranking-track";
     const fill = document.createElement("span");
@@ -521,15 +540,18 @@ function openRanking() {
       navigateToProfile(profile.username);
     });
 
-    const tradeButton = document.createElement("button");
-    tradeButton.type = "button";
-    tradeButton.className = "account-ranking-trade-button";
-    tradeButton.textContent = profile.id === currentUser?.id
-      ? "Sua coleção"
-      : "Troca";
-    tradeButton.disabled = profile.id === currentUser?.id;
-    tradeButton.addEventListener("click", () => openUmbralTradeComparison(profile, modal));
-    entry.append(rank, avatar, name, progress, profileButton, tradeButton);
+    const actions = document.createElement("div");
+    actions.className = "account-ranking-trade-actions";
+    for (const [section, labelText] of [["repetidos", "Repetidos"], ["exclusivos", "Exclusivos"]]) {
+      const tradeButton = document.createElement("button");
+      tradeButton.type = "button";
+      tradeButton.className = "account-ranking-trade-button";
+      tradeButton.textContent = labelText;
+      tradeButton.disabled = profile.id === currentUser?.id;
+      tradeButton.addEventListener("click", () => openUmbralTradeComparison(profile, modal, section));
+      actions.append(tradeButton);
+    }
+    entry.append(rank, avatar, name, progress, profileButton, description, actions);
     return entry;
   };
   const render = () => {
@@ -541,18 +563,13 @@ function openRanking() {
       list.textContent = term ? "Nenhum usuario encontrado." : "Ainda nao ha usuarios para mostrar.";
       return;
     }
-    if (!term) {
-      for (const position of [2, 1, 3]) {
-        const profile = profiles[position - 1];
-        if (profile) podium.append(rankingEntry(profile, true));
-      }
-    }
-    for (const profile of term ? matches : profiles.slice(3)) {
+    for (const profile of matches) {
       list.append(rankingEntry(profile));
     }
   };
   search.addEventListener("input", render);
   findTrades.addEventListener("click", () => openUmbralTradeFinder(profiles, modal));
+  findUnique.addEventListener("click", () => openUmbralTradeFinder(profiles, modal, "unique"));
   search.focus();
   Promise.all([loadProfiles(), loadUmbralPathsByUser()]).then(([rows, pathsByUser]) => {
     const catalog = umbralsCatalogPaths();
@@ -570,11 +587,12 @@ function openRanking() {
     ).map((profile, index) => ({ ...profile, rank: index + 1 }));
     message.textContent = "";
     findTrades.disabled = false;
+    findUnique.disabled = false;
     render();
   }).catch(error => { message.textContent = error.message; });
 }
 
-async function openUmbralTradeFinder(profiles, rankingModal) {
+async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates") {
   if (!currentUser) {
     openAuthModal();
     return;
@@ -583,9 +601,11 @@ async function openUmbralTradeFinder(profiles, rankingModal) {
   const modal = modalShell(`
     <section class="account-modal account-umbral-trade-modal" role="dialog" aria-modal="true" aria-labelledby="account-umbral-trade-title">
       <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>
-      <h2 id="account-umbral-trade-title">Umbrais disponíveis para troca</h2>
-      <p>Umbrais repetidos de outros usuários que ainda não estão na sua coleção.</p>
-      <p class="account-modal-message" data-umbral-trade-message aria-live="polite">Procurando Umbrais repetidos…</p>
+      <h2 id="account-umbral-trade-title">${mode === "duplicates" ? "Repetidos Global" : "Únicos Global"}</h2>
+      <p>${mode === "duplicates"
+        ? "Umbrais repetidos de outros usuários que ainda não estão na sua coleção."
+        : "Umbrais que outros usuários possuem e ainda não estão na sua coleção, mesmo sem repetição."}</p>
+      <p class="account-modal-message" data-umbral-trade-message aria-live="polite">Procurando Umbrais…</p>
       <div class="account-umbral-trade-results" data-umbral-trade-results></div>
     </section>
   `);
@@ -606,7 +626,7 @@ async function openUmbralTradeFinder(profiles, rankingModal) {
       const profile = profileById.get(userId);
       if (!profile) continue;
       for (const group of groups.values()) {
-        if (group.count < 2 || mySpecies.has(group.key)) continue;
+        if ((mode === "duplicates" && group.count < 2) || mySpecies.has(group.key)) continue;
         const offer = offersBySpecies.get(group.key) || { group, owners: [] };
         offer.owners.push({ profile, count: group.count });
         offersBySpecies.set(group.key, offer);
@@ -618,7 +638,9 @@ async function openUmbralTradeFinder(profiles, rankingModal) {
     );
     message.textContent = offers.length
       ? `${offers.length} Umbrais disponíveis para troca.`
-      : "Nenhum Umbral repetido disponível que esteja faltando na sua coleção.";
+      : mode === "duplicates"
+        ? "Nenhum Umbral repetido disponível que esteja faltando na sua coleção."
+        : "Nenhum Umbral único disponível que esteja faltando na sua coleção.";
     for (const offer of offers) {
       const result = document.createElement("article");
       result.className = "account-umbral-trade-result";
@@ -664,7 +686,7 @@ function umbralCollectionGroups(rows) {
   return groups;
 }
 
-async function openUmbralTradeComparison(profile, rankingModal) {
+async function openUmbralTradeComparison(profile, rankingModal, initialSection = "repetidos") {
   if (!currentUser || !ownProfile) {
     openAuthModal();
     return;
@@ -675,11 +697,11 @@ async function openUmbralTradeComparison(profile, rankingModal) {
     <section class="account-modal account-umbral-comparison-modal" role="dialog" aria-modal="true" aria-labelledby="account-umbral-comparison-title">
       <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>
       <h2 id="account-umbral-comparison-title">Troca de Umbrais com @${profile.username}</h2>
-      <p>Compare repetidos exclusivos e Aniimos que somente uma das coleções possui.</p>
+      <p>Compare repetidos para troca e Aniimos únicos que somente uma das coleções possui.</p>
       <p class="account-modal-message" data-umbral-comparison-message aria-live="polite">Carregando coleções…</p>
       <div class="account-umbral-comparison-tabs" role="tablist" aria-label="Tipo de comparação">
         <button type="button" role="tab" aria-selected="true" data-umbral-comparison-tab="repetidos">Repetidos</button>
-        <button type="button" role="tab" aria-selected="false" data-umbral-comparison-tab="exclusivos">Exclusivos</button>
+        <button type="button" role="tab" aria-selected="false" data-umbral-comparison-tab="exclusivos">Únicos</button>
       </div>
       <div class="account-umbral-comparison-content" data-umbral-comparison-content></div>
     </section>
@@ -746,7 +768,7 @@ async function openUmbralTradeComparison(profile, rankingModal) {
     message.textContent = "";
     appendSection(
       "repetidos",
-      "Umbrais repetidos exclusivos",
+      "Umbrais repetidos para troca",
       "Cópias repetidas que a outra pessoa ainda não possui.",
       [
         { title: "Seus repetidos", owner: `@${ownProfile.username}`, groups: mineDuplicates },
@@ -755,7 +777,7 @@ async function openUmbralTradeComparison(profile, rankingModal) {
     );
     appendSection(
       "exclusivos",
-      "Aniimos exclusivos das coleções",
+      "Aniimos únicos das coleções",
       "Inclui Aniimos com apenas uma cópia que a outra pessoa ainda não tem.",
       [
         { title: "Somente você possui", owner: `@${ownProfile.username}`, groups: mineExclusive },
@@ -775,7 +797,7 @@ async function openUmbralTradeComparison(profile, rankingModal) {
     for (const tab of tabs) {
       tab.addEventListener("click", () => selectSection(tab.dataset.umbralComparisonTab));
     }
-    selectSection("repetidos");
+    selectSection(initialSection);
   } catch (error) {
     message.textContent = error.message;
   }
@@ -1284,11 +1306,14 @@ function renderProfileIdentity(profile, container) {
 async function openProfileCustomizer() {
   if (!currentUser || !ownProfile) return;
   const editorCosmetics = profileCosmetics.length ? profileCosmetics : DEFAULT_PROFILE_COSMETICS;
-  const draft = { avatar_id: ownProfile.avatar_id || "avatar_1", frame_id: ownProfile.frame_id || null, banner_id: ownProfile.banner_id || "banner_1", title_id: ownProfile.title_id || "title_pathfinder" };
-  const modal = modalShell(`<section class="account-modal account-customizer-modal"><button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button><h2>Personalizar perfil</h2><div class="account-customizer-preview" data-customizer-preview><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><strong data-profile-handle></strong><span data-profile-title-card></span></div><div class="account-customizer-tabs" data-customizer-tabs></div><div class="account-customizer-items" data-customizer-items></div><div class="account-modal-actions"><button type="button" data-save>Salvar alterações</button><button type="button" data-reset>Restaurar padrão</button><button type="button" data-account-close>Cancelar</button></div></section>`);
+  const draft = { username: ownProfile.username, description: ownProfile.description || "", avatar_id: ownProfile.avatar_id || "avatar_1", frame_id: ownProfile.frame_id || null, banner_id: ownProfile.banner_id || "banner_1", title_id: ownProfile.title_id || "title_pathfinder" };
+  const modal = modalShell(`<section class="account-modal account-customizer-modal"><button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button><h2>Personalizar perfil</h2><div class="account-customizer-preview" data-customizer-preview><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><strong data-profile-handle></strong><span data-profile-title-card></span></div><div class="account-profile-copy-editor"><label>Nickname<input data-profile-nickname maxlength="24" pattern="[A-Za-z0-9_]{3,24}" value="${ownProfile.username}"></label><label>Descrição para a Troca Global<textarea data-profile-description maxlength="160" placeholder="Ex.: Procuro Umbrais e variantes costeiras."></textarea></label></div><div class="account-customizer-tabs" data-customizer-tabs></div><div class="account-customizer-items" data-customizer-items></div><div class="account-modal-actions"><button type="button" data-save>Salvar alterações</button><button type="button" data-reset>Restaurar padrão</button><button type="button" data-account-close>Cancelar</button></div></section>`);
   const preview = modal.querySelector("[data-customizer-preview]");
   const tabs = modal.querySelector("[data-customizer-tabs]");
   const items = modal.querySelector("[data-customizer-items]");
+  const nicknameInput = modal.querySelector("[data-profile-nickname]");
+  const descriptionInput = modal.querySelector("[data-profile-description]");
+  descriptionInput.value = draft.description;
   let category = "avatar";
   const draw = () => {
     renderProfileIdentity({ ...ownProfile, ...draft }, preview);
@@ -1296,8 +1321,8 @@ async function openProfileCustomizer() {
     for (const key of ["avatar", "frame", "banner", "title"]) { const button=document.createElement("button"); button.textContent=({avatar:"Avatares",frame:"Molduras",banner:"Banners",title:"Títulos"})[key]; button.classList.toggle("is-active",key===category); button.onclick=()=>{category=key;draw();}; tabs.append(button); }
     for (const item of editorCosmetics.filter(item=>item.category===category)) { const button=document.createElement("button"); button.className="account-cosmetic-item"; button.classList.toggle("is-selected",draft[`${category}_id`]===item.id); const image=cosmeticUrl(item); button.innerHTML=`${image ? `<img src="${image}" alt="">` : ""}<span>${item.name}</span>`; button.onclick=()=>{draft[`${category}_id`]=item.id;draw();}; items.append(button); }
   };
-  modal.querySelector("[data-save]").onclick=async()=>{ try { await restRequest(`profiles?id=eq.${encodeURIComponent(currentUser.id)}`,{method:"PATCH",body:draft,prefer:"return=minimal"}); Object.assign(ownProfile,draft); if(viewingProfile?.id===currentUser.id) Object.assign(viewingProfile,draft); closeModal(modal); mountProfilePanel(); showToast("Perfil personalizado."); } catch (error) { showToast(error.message || "Não foi possível salvar o perfil.", true); } };
-  modal.querySelector("[data-reset]").onclick=()=>{Object.keys(draft).forEach(key=>draft[key]=null);draw();}; draw();
+  modal.querySelector("[data-save]").onclick=async()=>{ draft.username=nicknameInput.value.trim().toLowerCase(); draft.description=descriptionInput.value.trim(); if(!/^[a-zA-Z0-9_]{3,24}$/.test(draft.username)){showToast("Use de 3 a 24 letras, números ou _ no nickname.",true);return;} try { await restRequest(`profiles?id=eq.${encodeURIComponent(currentUser.id)}`,{method:"PATCH",body:draft,prefer:"return=minimal"}); Object.assign(ownProfile,draft); if(viewingProfile?.id===currentUser.id) Object.assign(viewingProfile,draft); closeModal(modal); mountProfilePanel(); showToast("Perfil personalizado."); } catch (error) { showToast(error.message || "Não foi possível salvar o perfil.", true); } };
+  modal.querySelector("[data-reset]").onclick=()=>{for(const key of ["avatar_id","frame_id","banner_id","title_id"])draft[key]=null;draw();}; draw();
 }
 
 function mountProfilePanel() {

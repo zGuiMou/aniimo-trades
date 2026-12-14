@@ -172,6 +172,7 @@
 .account-customizer-preview > strong { position:absolute; left:138px; top:132px; }.account-customizer-preview > span { position:absolute; left:138px; top:156px; color:#f2d8ff; }
 .account-customizer-tabs,.account-customizer-items { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }.account-customizer-tabs .is-active,.account-cosmetic-item.is-selected { outline:3px solid #b778ff; }
 .account-cosmetic-item { display:grid; width:130px; min-height:84px; gap:4px; padding:5px!important; color:#343348!important; background:#eee!important; }.account-cosmetic-item img { width:100%; height:54px; object-fit:cover; }.account-cosmetic-item span { font-size:11px; }
+.account-profile-copy-editor { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0; }.account-profile-copy-editor label { display:grid; gap:5px; font-size:12px; font-weight:700; }.account-profile-copy-editor input,.account-profile-copy-editor textarea { box-sizing:border-box; width:100%; border:1px solid #c9c8d1; border-radius:7px; padding:9px; font:inherit; font-weight:400; }.account-profile-copy-editor textarea { min-height:70px; resize:vertical; }
 
 .account-profile-panel p {
   flex: 1 1 100%;
@@ -232,6 +233,13 @@
   font: inherit;
 }
 
+.account-global-trade-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
 .account-directory-list {
   display: grid;
   grid-template-columns: 1fr;
@@ -247,7 +255,7 @@
 
 .account-directory-list .account-ranking-entry {
   display: grid;
-  grid-template-columns: auto 42px minmax(110px, .8fr) minmax(150px, 1.2fr) auto auto;
+  grid-template-columns: auto 42px minmax(110px, 1fr) minmax(70px, auto) auto;
   gap: 10px;
   align-items: center;
   min-width: 0;
@@ -255,6 +263,18 @@
   color: #343348;
   background: #f3f2f7;
   text-align: left;
+}
+
+.account-ranking-entry[data-rank="1"] {
+  background: #fff7d8;
+}
+
+.account-ranking-entry[data-rank="2"] {
+  background: #f1f4f7;
+}
+
+.account-ranking-entry[data-rank="3"] {
+  background: #fff0e5;
 }
 
 .account-ranking-profile-button,
@@ -271,6 +291,22 @@
 .account-ranking-trade-button:disabled {
   cursor: default;
   opacity: .55;
+}
+
+.account-ranking-trade-actions {
+  display: flex;
+  grid-column: 3 / -1;
+  gap: 8px;
+}
+
+.account-ranking-description {
+  grid-column: 3 / -1;
+  overflow: hidden;
+  color: #676579;
+  font-size: 12px;
+  font-style: italic;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .account-ranking-podium {
@@ -350,6 +386,10 @@
   height: 82px;
 }
 
+.account-ranking-podium:empty {
+  display: none;
+}
+
 .account-ranking-podium-entry .account-ranking-profile-button,
 .account-ranking-podium-entry .account-ranking-trade-button {
   width: 100%;
@@ -402,8 +442,13 @@
     grid-column: 3;
   }
 
-  .account-directory-list .account-ranking-entry .account-ranking-trade-button {
-    grid-column: 1 / -1;
+  .account-ranking-trade-actions {
+    grid-column: 3 / -1;
+    flex-wrap: wrap;
+  }
+
+  .account-ranking-description {
+    grid-column: 3 / -1;
   }
 
   .account-ranking-avatar {
@@ -419,6 +464,10 @@
   .account-ranking-podium-entry[data-rank="1"] .account-ranking-avatar {
     width: 66px;
     height: 66px;
+  }
+
+  .account-profile-copy-editor {
+    grid-template-columns: 1fr;
   }
 }
 

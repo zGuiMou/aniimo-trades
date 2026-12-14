@@ -16,6 +16,8 @@ alter table public.profiles
   add column if not exists frame_id text,
   add column if not exists banner_id text,
   add column if not exists title_id text,
+  add column if not exists description text not null default ''
+    check (char_length(description) <= 160),
   add column if not exists is_admin boolean not null default false;
 
 alter table public.profiles
