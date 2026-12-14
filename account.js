@@ -1298,8 +1298,8 @@ function collectionUpdatedAtLabel(value) {
 
 function collectionStatusLabel(profile) {
   if (!profile?.show_collection_status) return "";
-  const state = profile.collection_status === "outdated" ? "Lista desatualizada" : "Lista atualizada";
-  return `${state} · Última atualização: ${collectionUpdatedAtLabel(profile.collection_updated_at)}.`;
+  const state = profile.collection_status === "outdated" ? "desatualizada" : "atualizada";
+  return `O usuário informou que sua lista está ${state} · Última movimentação: ${collectionUpdatedAtLabel(profile.collection_updated_at)}.`;
 }
 
 function renderProfileIdentity(profile, container) {
