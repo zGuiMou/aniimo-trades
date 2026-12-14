@@ -44,39 +44,6 @@
   opacity: .6;
 }
 
-.account-toolbar .account-toolbar-profile {
-  position: fixed;
-  z-index: 10021;
-  top: 68px;
-  left: max(calc((100vw - 978px) / 2 + 20px), 12px);
-  width: 46px;
-  height: 46px;
-  padding: 0;
-  border-radius: 50%;
-  background: #45445d;
-}
-
-.account-toolbar-profile-avatar,
-.account-toolbar-profile-frame {
-  position: absolute;
-  pointer-events: none;
-}
-
-.account-toolbar-profile-avatar {
-  inset: 4px;
-  width: calc(100% - 8px);
-  height: calc(100% - 8px);
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-.account-toolbar-profile-frame {
-  inset: -4px;
-  width: calc(100% + 8px);
-  height: calc(100% + 8px);
-  object-fit: contain;
-}
-
 .aniimo-options-variants-all,
 .wiki-container-content-filter-item:has(.aniimo-options-variants-all) {
   display: none !important;
@@ -998,10 +965,6 @@
 
 @media (max-width: 767px) {
   .account-toolbar {
-    top: 50px;
-  }
-
-  .account-toolbar .account-toolbar-profile {
     top: 50px;
   }
 
