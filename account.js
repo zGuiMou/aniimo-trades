@@ -334,6 +334,7 @@ async function loadUmbralDuplicatesByUser() {
     });
     const page = await restRequest(`aniimo_copies?${params}`);
     for (const row of page || []) {
+      if (isHiddenAniimoName(row.display_name)) continue;
       const userGroups = duplicatesByUser.get(row.user_id) || new Map();
       const key = speciesKey(row);
       const group = userGroups.get(key) || {
@@ -621,7 +622,7 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
       <h2 id="account-umbral-trade-title">${mode === "duplicates" ? "Repetidos Global" : "Únicos Global"}</h2>
       <p>${mode === "duplicates"
         ? "Umbrais repetidos de outros usuários que ainda não estão na sua coleção."
-        : "Umbrais que outros usuários possuem e ainda não estão na sua coleção, mesmo sem repetição."}</p>
+        : "Umbrais com uma única cópia em todas as coleções e que ainda não estão na sua."}</p>
       <p class="account-modal-message" data-umbral-trade-message aria-live="polite">Procurando Umbrais…</p>
       <div class="account-umbral-trade-results" data-umbral-trade-results></div>
     </section>
@@ -635,15 +636,27 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
   }
   try {
     const profileById = new Map(profiles.map(profile => [profile.id, profile]));
-    const mySpecies = new Set(ownRows.map(speciesKey));
+    const mySpecies = new Set(umbralCollectionGroups(ownRows).keys());
     const duplicatesByUser = await loadUmbralDuplicatesByUser();
+    const globalCountBySpecies = new Map();
+    for (const groups of duplicatesByUser.values()) {
+      for (const group of groups.values()) {
+        globalCountBySpecies.set(
+          group.key,
+          (globalCountBySpecies.get(group.key) || 0) + group.count
+        );
+      }
+    }
     const offersBySpecies = new Map();
     for (const [userId, groups] of duplicatesByUser) {
       if (userId === currentUser.id) continue;
       const profile = profileById.get(userId);
       if (!profile) continue;
       for (const group of groups.values()) {
-        if ((mode === "duplicates" && group.count < 2) || mySpecies.has(group.key)) continue;
+        const isEligible = mode === "duplicates"
+          ? group.count >= 2
+          : globalCountBySpecies.get(group.key) === 1;
+        if (!isEligible || mySpecies.has(group.key)) continue;
         const offer = offersBySpecies.get(group.key) || { group, owners: [] };
         offer.owners.push({ profile, count: group.count });
         offersBySpecies.set(group.key, offer);
@@ -657,7 +670,7 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
       ? `${offers.length} Umbrais disponíveis para troca.`
       : mode === "duplicates"
         ? "Nenhum Umbral repetido disponível que esteja faltando na sua coleção."
-        : "Nenhum Umbral único disponível que esteja faltando na sua coleção.";
+        : "Nenhum Umbral com cópia única global está faltando na sua coleção.";
     for (const offer of offers) {
       const result = document.createElement("article");
       result.className = "account-umbral-trade-result";
@@ -745,8 +758,12 @@ async function openUmbralTradeComparison(profile, rankingModal, initialSection =
     const theirDuplicates = sortGroups([...theirs.values()].filter(group =>
       group.count > 1 && !mineKeys.has(group.key)
     ));
-    const mineExclusive = sortGroups([...mine.values()].filter(group => !theirKeys.has(group.key)));
-    const theirExclusive = sortGroups([...theirs.values()].filter(group => !mineKeys.has(group.key)));
+    const mineExclusive = sortGroups([...mine.values()].filter(group =>
+      group.count === 1 && !theirKeys.has(group.key)
+    ));
+    const theirExclusive = sortGroups([...theirs.values()].filter(group =>
+      group.count === 1 && !mineKeys.has(group.key)
+    ));
 
     const appendSection = (key, title, description, sections) => {
       const section = document.createElement("section");
@@ -796,7 +813,7 @@ async function openUmbralTradeComparison(profile, rankingModal, initialSection =
     appendSection(
       "exclusivos",
       "Aniimos únicos das coleções",
-      "Inclui Aniimos com apenas uma cópia que a outra pessoa ainda não tem.",
+      "Inclui apenas Aniimos com uma única cópia que a outra pessoa ainda não tem.",
       [
         { title: "Somente você possui", owner: `@${ownProfile.username}`, groups: mineExclusive },
         { title: `Somente @${profile.username} possui`, owner: `@${profile.username}`, groups: theirExclusive }
