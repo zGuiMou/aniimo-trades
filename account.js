@@ -1535,11 +1535,17 @@ function tradeDetails(group) {
 
 function speciesKey(rowOrGroup) {
   const path = normalizeAniimoPath(rowOrGroup.aniimo_path || rowOrGroup.path || "");
-  const match = path.match(/\/item\/(\d+)(?:\/([^/?#]+))?/i);
+  const match = path.match(/^\/item\/(\d+)(?:\/([^/?#]+))?(?:\/(\d+))?$/i);
   if (match) {
-    const entry = match[1].padStart(3, "0");
+    let entry = Number(match[1]);
+    const region = match[3] || "";
+    // Nas Ilhas Sussurrantes, 001–043 e 083–125 são rotas espelhadas da
+    // mesma família. Sem essa normalização, 028 e 110, por exemplo, eram
+    // comparados como Aniimos diferentes.
+    if (region === "300301" && entry >= 1 && entry <= 43) entry += 82;
     const variant = match[2] ? match[2].toLowerCase() : "";
-    return variant ? `${entry}/${variant}` : entry;
+    const key = String(entry).padStart(3, "0");
+    return variant ? `${key}/${variant}` : key;
   }
   return rowOrGroup.aniimo_key || rowOrGroup.key;
 }
