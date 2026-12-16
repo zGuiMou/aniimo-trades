@@ -51,6 +51,7 @@ let viewingRows = [];
 let profileError = "";
 let profilePanel = null;
 let onlyOwned = false;
+let onlyMissing = false;
 let onlyDuplicates = false;
 let activeAniimoRegionFilter = null;
 let observedGrid = null;
@@ -954,6 +955,7 @@ async function activateProfileRoute(username) {
   viewingRows = [];
   profileError = "";
   onlyOwned = false;
+  onlyMissing = false;
   onlyDuplicates = false;
   if (profilePanel?.isConnected) profilePanel.remove();
   profilePanel = null;
@@ -1225,6 +1227,7 @@ function renderProfileCards(grid, cards) {
       const owned = ownedCopies.length > 0;
       target.hidden = isHiddenAniimoCard(target) ||
         (onlyOwned && !owned) ||
+        (onlyMissing && owned) ||
         (onlyDuplicates && ownedCopies.length < 2);
       target.classList.toggle("account-not-owned", !owned);
       target.dataset.accountPath = path;
@@ -1392,6 +1395,7 @@ function mountProfilePanel() {
       <div class="account-collection-status" data-collection-status hidden></div>
       <p data-profile-status aria-live="polite"></p>
       <label><input type="checkbox" data-only-owned> Mostrar apenas os Aniimos que tenho</label>
+      <label><input type="checkbox" data-only-missing> Mostrar apenas os Aniimos que não tenho</label>
       <label><input type="checkbox" data-only-duplicates> Mostrar apenas repetidos</label>
       <button type="button" data-compare-duplicates hidden>Comparar repetidos</button>
       <button type="button" data-share-profile>Copiar link público</button>
@@ -1407,6 +1411,18 @@ function mountProfilePanel() {
     document.body.prepend(profilePanel);
     profilePanel.querySelector("[data-only-owned]").addEventListener("change", event => {
       onlyOwned = event.target.checked;
+      if (onlyOwned) {
+        onlyMissing = false;
+        profilePanel.querySelector("[data-only-missing]").checked = false;
+      }
+      renderGrid();
+    });
+    profilePanel.querySelector("[data-only-missing]").addEventListener("change", event => {
+      onlyMissing = event.target.checked;
+      if (onlyMissing) {
+        onlyOwned = false;
+        profilePanel.querySelector("[data-only-owned]").checked = false;
+      }
       renderGrid();
     });
     profilePanel.querySelector("[data-only-duplicates]").addEventListener("change", event => {
@@ -2546,6 +2562,7 @@ window.addEventListener("popstate", () => {
   profilePanel?.remove();
   profilePanel = null;
   onlyOwned = false;
+  onlyMissing = false;
   onlyDuplicates = false;
   renderGrid();
 });
