@@ -636,8 +636,10 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
   }
   try {
     const profileById = new Map(profiles.map(profile => [profile.id, profile]));
-    // Cada forma continua sendo contada no total global, porém uma sugestão
-    // deve sumir se a pessoa já possui qualquer forma daquele Aniimo.
+    const mySpecies = new Set(umbralCollectionGroups(ownRows).keys());
+    // Em Únicos Global, uma sugestão deve sumir se a pessoa já possui
+    // qualquer forma daquele Aniimo. Repetidos continuam comparando a forma
+    // exata, para permitir a troca de uma variante que ainda está faltando.
     const myAniimoFamilies = new Set(
       ownRows
         .filter(row => row.background_mode === "umbrais" && !isHiddenAniimoName(row.display_name))
@@ -663,7 +665,10 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
         const isEligible = mode === "duplicates"
           ? group.count >= 2
           : globalCountBySpecies.get(group.key) === 1;
-        if (!isEligible || myAniimoFamilies.has(aniimoFamilyKey(group))) continue;
+        const alreadyOwned = mode === "duplicates"
+          ? mySpecies.has(group.key)
+          : myAniimoFamilies.has(aniimoFamilyKey(group));
+        if (!isEligible || alreadyOwned) continue;
         const offer = offersBySpecies.get(group.key) || { group, owners: [] };
         offer.owners.push({ profile, count: group.count });
         offersBySpecies.set(group.key, offer);
@@ -1515,8 +1520,19 @@ function catalogForTrades() {
   return tradeCatalog;
 }
 
+function canonicalMirroredAniimoPath(value) {
+  const path = normalizeAniimoPath(value);
+  const match = path.match(/^\/item\/(\d+)(?:\/[^/?#]+)?(?:\/(\d+))?$/i);
+  if (!match || match[2] !== "300301") return path;
+
+  const entry = Number(match[1]);
+  if (entry < 1 || entry > 43) return path;
+  return path.replace(/^\/item\/\d+/, `/item/${String(entry + 82).padStart(3, "0")}`);
+}
+
 function tradeDetails(group) {
-  const match = group.path.match(/\/item\/(\d+)(?:\/([^/?#]+))?/);
+  const path = canonicalMirroredAniimoPath(group.path);
+  const match = path.match(/\/item\/(\d+)(?:\/([^/?#]+))?/);
   catalogForTrades();
   const entry = match ? match[1].padStart(3, "0") : null;
   const variant = match?.[2] ? match[2].toLowerCase() : null;
@@ -1586,7 +1602,7 @@ function variantLabel(group, info) {
 }
 
 function variantImageKey(path) {
-  const match = normalizeAniimoPath(path).match(/\/item\/(\d+)\/([^/?#]+)(?:\/(\d+))?/);
+  const match = canonicalMirroredAniimoPath(path).match(/\/item\/(\d+)\/([^/?#]+)(?:\/(\d+))?/);
   return match
     ? `${match[1].padStart(3, "0")}/${match[2]}/${match[3] || ""}`
     : "";
