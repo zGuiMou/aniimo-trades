@@ -622,7 +622,7 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
       <h2 id="account-umbral-trade-title">${mode === "duplicates" ? "Repetidos Global" : "Únicos Global"}</h2>
       <p>${mode === "duplicates"
         ? "Umbrais repetidos de outros usuários que ainda não estão na sua coleção."
-        : "Umbrais com uma única cópia em todas as coleções e que ainda não estão na sua."}</p>
+        : "Umbrais com uma única cópia em todas as coleções e de Aniimos que você ainda não possui em nenhuma forma."}</p>
       <p class="account-modal-message" data-umbral-trade-message aria-live="polite">Procurando Umbrais…</p>
       <div class="account-umbral-trade-results" data-umbral-trade-results></div>
     </section>
@@ -636,7 +636,14 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
   }
   try {
     const profileById = new Map(profiles.map(profile => [profile.id, profile]));
-    const mySpecies = new Set(umbralCollectionGroups(ownRows).keys());
+    // Cada forma continua sendo contada no total global, porém uma sugestão
+    // deve sumir se a pessoa já possui qualquer forma daquele Aniimo.
+    const myAniimoFamilies = new Set(
+      ownRows
+        .filter(row => row.background_mode === "umbrais" && !isHiddenAniimoName(row.display_name))
+        .map(aniimoFamilyKey)
+        .filter(Boolean)
+    );
     const duplicatesByUser = await loadUmbralDuplicatesByUser();
     const globalCountBySpecies = new Map();
     for (const groups of duplicatesByUser.values()) {
@@ -656,7 +663,7 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
         const isEligible = mode === "duplicates"
           ? group.count >= 2
           : globalCountBySpecies.get(group.key) === 1;
-        if (!isEligible || mySpecies.has(group.key)) continue;
+        if (!isEligible || myAniimoFamilies.has(aniimoFamilyKey(group))) continue;
         const offer = offersBySpecies.get(group.key) || { group, owners: [] };
         offer.owners.push({ profile, count: group.count });
         offersBySpecies.set(group.key, offer);
@@ -1535,6 +1542,22 @@ function speciesKey(rowOrGroup) {
     return variant ? `${entry}/${variant}` : entry;
   }
   return rowOrGroup.aniimo_key || rowOrGroup.key;
+}
+
+function aniimoFamilyKey(rowOrGroup) {
+  const path = normalizeAniimoPath(rowOrGroup.aniimo_path || rowOrGroup.path || "");
+  const match = path.match(/^\/item\/(\d+)(?:\/[^/?#]+)?(?:\/(\d+))?$/i);
+  if (match) {
+    let entry = Number(match[1]);
+    const region = match[2] || "";
+
+    // Nas Ilhas Sussurrantes, as entradas 001–043 e 083–125 são a mesma
+    // família em rotas espelhadas. Use uma entrada canônica para que ambas
+    // também sejam reconhecidas como o mesmo Aniimo.
+    if (region === "300301" && entry >= 1 && entry <= 43) entry += 82;
+    return String(entry).padStart(3, "0");
+  }
+  return "";
 }
 
 function sharedCount(first = [], second = []) {
