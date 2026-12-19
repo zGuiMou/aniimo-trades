@@ -54,7 +54,15 @@
     ["Estágio 1", "Lumin Stage"], ["Estágio 2", "Gamma Stage"], ["Estágio 3", "Nova Stage"],
     ["Fechar", "Close"], ["Cancelar", "Cancel"], ["Salvar", "Save"], ["Entrar", "Sign in"], ["Criar conta", "Create account"],
     ["Entrar na coleção", "Sign in to your collection"], ["Enviar link de acesso", "Send access link"],
-    ["E-mail", "Email"], ["Senha", "Password"], ["Usuários", "Users"], ["Conta e perfil", "Account and profile"]
+    ["E-mail", "Email"], ["Senha", "Password"], ["Usuários", "Users"], ["Conta e perfil", "Account and profile"],
+    ["Perfil público", "Public profile"], ["Carregando perfil público…", "Loading public profile…"],
+    ["Personalizar perfil", "Customize profile"], ["Comparar repetidos", "Compare duplicates"],
+    ["Descrição para a Troca Global", "Description for Global Trading"],
+    ["Destacar o estado da minha lista no perfil", "Highlight my list status on my profile"],
+    ["Estado da lista", "List status"], ["Lista atualizada", "Up to date"], ["Lista desatualizada", "Out of date"],
+    ["Avatares", "Avatars"], ["Molduras", "Frames"], ["Títulos", "Titles"],
+    ["Salvar alterações", "Save changes"], ["Restaurar padrão", "Restore default"],
+    ["Ex.: Procuro Umbrais e variantes costeiras.", "E.g. I am looking for Umbrals and coastal variants."]
   ]);
   const translations = new Map([
     ["title", "Wiki Aniimo"],
@@ -108,7 +116,20 @@
     const exact = ENGLISH_INTERFACE_TEXT.get(value);
     if (exact) return exact;
     const count = value.match(/^(\d+) Aniimos na coleção\.$/);
-    return count ? `${count[1]} Aniimos in collection.` : value;
+    if (count) return `${count[1]} Aniimos in collection.`;
+    const ownCollection = value.match(/^(\d+) Aniimos na coleção — este é o seu perfil\.$/);
+    if (ownCollection) return `${ownCollection[1]} Aniimos in collection — this is your profile.`;
+    const collectionTitle = value.match(/^Coleção de (.+)$/);
+    if (collectionTitle) return `Collection of ${collectionTitle[1]}`;
+    const collectionStatus = value.match(/^O usuário informou que sua lista está (atualizada|desatualizada) · Última movimentação: (.+)\.$/);
+    if (collectionStatus) {
+      const state = collectionStatus[1] === "atualizada" ? "up to date" : "out of date";
+      return `The user reports their list is ${state} · Last activity: ${collectionStatus[2]}.`;
+    }
+    const progress = value.match(/^Umbrais: (\d+)\/(\d+) \((\d+)%\)$/);
+    if (progress) return `Umbrals: ${progress[1]}/${progress[2]} (${progress[3]}%)`;
+    const progressLabel = value.match(/^Progresso Umbrais: (\d+) de (\d+)$/);
+    return progressLabel ? `Umbrals progress: ${progressLabel[1]} of ${progressLabel[2]}` : value;
   }
 
   function isCardName(node) {
