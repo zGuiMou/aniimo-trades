@@ -11,6 +11,94 @@ const STAT_FIELDS = [
 ];
 const LOCALES = "en|ja|ko|tw|de|fr|es|pt|ru|id|th|vi";
 const ASSET_ROOT = "_external/kg-web-cdn.akamaized.net/master/worldx/wiki-frontend/images/page/";
+const COUNTRY_FLAG_CDN = "https://hatscripts.github.io/circle-flags/flags";
+const COUNTRY_CODES = Object.freeze("af al dz as ad ao ai aq ag ar am aw au at az bs bh bd bb by be bz bj bm bt bo bq ba bw bv br io bn bg bf bi cv kh cm ca ky cf td cl cn cx cc co km cd cg ck cr ci hr cu cw cy cz dk dj dm do ec eg sv gq er ee sz et fk fo fj fi fr gf pf tf ga gm ge de gh gi gr gl gd gp gu gt gg gn gw gy ht hm va hn hk hu is in id ir iq ie im il it jm jp je jo kz ke ki kp kr kw kg la lv lb ls lr ly li lt lu mo mg mw my mv ml mt mh mq mr mu yt mx fm md mc mn me ms ma mz mm na nr np nl nc nz ni ne ng nu nf mk mp no om pk pw ps pa pg py pe ph pn pl pt pr qa re ro ru rw bl sh kn lc mf pm vc ws sm st sa sn rs sc sl sg sx sk si sb so za gs ss es lk sd sr sj se ch sy tw tj tz th tl tg tk to tt tn tr tm tc tv ug ua ae gb us um uy uz vu ve vn vg vi wf eh ye zm zw ax".split(" "));
+const COUNTRY_CODE_SET = new Set(COUNTRY_CODES);
+
+function countryCode(value) {
+  const code = String(value || "").trim().toLowerCase();
+  return COUNTRY_CODE_SET.has(code) ? code : "";
+}
+
+function countryLanguage() {
+  return localStorage.getItem("aniimo-card-language") === "en" ? "en" : "pt-BR";
+}
+
+function countryName(code, locale = countryLanguage()) {
+  const validCode = countryCode(code);
+  if (!validCode) return "";
+  try {
+    return new Intl.DisplayNames([locale], { type: "region" }).of(validCode.toUpperCase()) || validCode.toUpperCase();
+  } catch {
+    return validCode.toUpperCase();
+  }
+}
+
+function countryFlagUrl(code) {
+  const validCode = countryCode(code);
+  return validCode ? `${COUNTRY_FLAG_CDN}/${validCode}.svg` : "";
+}
+
+function createCountryBadge(code, className = "account-country-badge") {
+  const validCode = countryCode(code);
+  if (!validCode) return null;
+  const image = document.createElement("img");
+  image.className = className;
+  image.src = countryFlagUrl(validCode);
+  image.alt = countryName(validCode);
+  image.title = image.alt;
+  image.width = 20;
+  image.height = 20;
+  image.loading = "lazy";
+  image.decoding = "async";
+  image.addEventListener("error", () => image.remove(), { once: true });
+  return image;
+}
+
+function mountCountryPicker(parent, initialCode, onChange) {
+  const field = document.createElement("label");
+  field.className = "account-country-picker";
+  field.append("País");
+  const search = document.createElement("input");
+  search.type = "search";
+  search.placeholder = "Pesquisar país";
+  search.autocomplete = "off";
+  const options = document.createElement("div");
+  options.className = "account-country-options";
+  const countries = COUNTRY_CODES.map(code => ({ code, name: countryName(code) }))
+    .sort((first, second) => first.name.localeCompare(second.name, countryLanguage()));
+  let selected = countryCode(initialCode);
+  const render = () => {
+    const term = search.value.trim().toLocaleLowerCase(countryLanguage());
+    options.replaceChildren();
+    const matches = countries.filter(country => !term || country.name.toLocaleLowerCase(countryLanguage()).includes(term));
+    for (const country of [{ code: "", name: "Não informar" }, ...matches]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "account-country-option";
+      button.classList.toggle("is-selected", country.code === selected);
+      const flag = createCountryBadge(country.code, "account-country-option-flag");
+      if (flag) button.append(flag);
+      const name = document.createElement("span");
+      name.textContent = country.name;
+      button.append(name);
+      button.addEventListener("click", () => {
+        selected = country.code;
+        search.value = selected ? countryName(selected) : "";
+        render();
+        onChange(selected || null);
+      });
+      options.append(button);
+    }
+  };
+  search.addEventListener("input", render);
+  search.addEventListener("focus", render);
+  field.append(search, options);
+  parent.append(field);
+  if (selected) search.value = countryName(selected);
+  render();
+  return { clear: () => { selected = ""; search.value = ""; render(); } };
+}
 const HIDDEN_ANIIMO_NAMES = new Set([
   "helion",
   "lunara",
@@ -249,7 +337,7 @@ async function authUser(retried = false) {
 }
 
 function profileQuery(field, value) {
-  const params = new URLSearchParams({ select: "id,username,description,collection_updated_at,show_collection_status,collection_status,avatar_id,frame_id,banner_id,title_id,nationality,is_admin", [field]: `eq.${value}`, limit: "1" });
+  const params = new URLSearchParams({ select: "id,username,description,collection_updated_at,show_collection_status,collection_status,avatar_id,frame_id,banner_id,title_id,country_code,is_admin", [field]: `eq.${value}`, limit: "1" });
   return `profiles?${params}`;
 }
 
@@ -277,13 +365,13 @@ async function loadProfiles() {
   const profiles = [];
   const pageSize = 1000;
   let includeDescription = true;
-  let includeNationality = true;
+  let includeCountry = true;
   for (let offset = 0; ; offset += pageSize) {
     const select = [
       "id,username",
       includeDescription && "description",
       "created_at,collection_updated_at,show_collection_status,collection_status,avatar_id,frame_id,banner_id,title_id",
-      includeNationality && "nationality",
+      includeCountry && "country_code",
       "is_admin"
     ].filter(Boolean).join(",");
     const params = new URLSearchParams({
@@ -297,7 +385,7 @@ async function loadProfiles() {
       page = await restRequest(`profiles?${params}`);
     } catch (error) {
       if (includeDescription) includeDescription = false;
-      else if (includeNationality) includeNationality = false;
+      else if (includeCountry) includeCountry = false;
       else throw error;
       offset -= pageSize;
       continue;
@@ -547,13 +635,8 @@ function openRanking() {
 
     const name = document.createElement("strong");
     name.textContent = profile.username;
-    if (profile.nationality) {
-      const nationality = document.createElement("span");
-      nationality.className = "account-nationality-badge";
-      nationality.textContent = profile.nationality;
-      nationality.setAttribute("aria-label", "Bandeira de nacionalidade");
-      name.append(" ", nationality);
-    }
+    const countryBadge = createCountryBadge(profile.country_code);
+    if (countryBadge) name.append(" ", countryBadge);
     const description = document.createElement("span");
     description.className = "account-ranking-description";
     description.textContent = profile.description?.trim() || "Sem descrição.";
@@ -733,7 +816,9 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
       for (const owner of offer.owners.sort((first, second) => first.profile.username.localeCompare(second.profile.username, "pt-BR"))) {
         const button = document.createElement("button");
         button.type = "button";
-        button.textContent = `@${owner.profile.username} (${owner.count} cópias)`;
+        const badge = createCountryBadge(owner.profile.country_code);
+        if (badge) button.append(badge, " ");
+        button.append(`@${owner.profile.username} (${owner.count} cópias)`);
         button.addEventListener("click", () => {
           closeModal(modal);
           navigateToProfile(owner.profile.username);
@@ -787,6 +872,8 @@ async function openUmbralTradeComparison(profile, rankingModal, initialSection =
     </section>
   `);
   const message = modal.querySelector("[data-umbral-comparison-message]");
+  const comparisonBadge = createCountryBadge(profile.country_code);
+  if (comparisonBadge) modal.querySelector("#account-umbral-comparison-title").append(" ", comparisonBadge);
   const content = modal.querySelector("[data-umbral-comparison-content]");
   const tabs = [...modal.querySelectorAll("[data-umbral-comparison-tab]")];
   modal.querySelector("[data-umbral-comparison-back]").addEventListener("click", () => closeModal(modal));
@@ -856,8 +943,8 @@ async function openUmbralTradeComparison(profile, rankingModal, initialSection =
       "Umbrais repetidos para troca",
       "Cópias repetidas que a outra pessoa ainda não possui.",
       [
-        { title: "Seus repetidos", owner: `@${ownProfile.username}`, groups: mineDuplicates },
-        { title: `Repetidos de @${profile.username}`, owner: `@${profile.username}`, groups: theirDuplicates }
+        { title: "Seus repetidos", owner: ownProfile, groups: mineDuplicates },
+        { title: `Repetidos de @${profile.username}`, owner: profile, groups: theirDuplicates }
       ]
     );
     appendSection(
@@ -865,8 +952,8 @@ async function openUmbralTradeComparison(profile, rankingModal, initialSection =
       "Aniimos únicos das coleções",
       "Inclui apenas Aniimos com uma única cópia que a outra pessoa ainda não tem.",
       [
-        { title: "Somente você possui", owner: `@${ownProfile.username}`, groups: mineExclusive },
-        { title: `Somente @${profile.username} possui`, owner: `@${profile.username}`, groups: theirExclusive }
+        { title: "Somente você possui", owner: ownProfile, groups: mineExclusive },
+        { title: `Somente @${profile.username} possui`, owner: profile, groups: theirExclusive }
       ]
     );
     const selectSection = key => {
@@ -1383,7 +1470,7 @@ function collectionStatusLabel(profile) {
 
 function renderProfileIdentity(profile, container) {
   if (!container) return;
-  const identityKey = [profile?.username, profile?.avatar_id, profile?.frame_id, profile?.banner_id, profile?.title_id, profile?.nationality].join("|");
+  const identityKey = [profile?.username, profile?.avatar_id, profile?.frame_id, profile?.banner_id, profile?.title_id, profile?.country_code].join("|");
   if (container.dataset.identityKey === identityKey) return;
   container.dataset.identityKey = identityKey;
   const avatar = cosmeticById(profile?.avatar_id || "avatar_1");
@@ -1404,33 +1491,30 @@ function renderProfileIdentity(profile, container) {
   frameImage.hidden = !frameUrl;
   container.querySelector("[data-profile-handle]").textContent = `@${profile?.username || "usuário"}`;
   container.querySelector("[data-profile-title-card]").textContent = title?.name || "Pathfinder";
-  const nationalityValue = String(profile?.nationality || "").trim();
-  const nationality = { br: "🇧🇷", us: "🇺🇸" }[nationalityValue] || nationalityValue;
-  const badge = container.querySelector("[data-profile-nationality]");
+  const badge = container.querySelector("[data-profile-country], [data-profile-nationality]");
+  const flag = createCountryBadge(profile?.country_code);
   if (badge) {
-    badge.hidden = !nationality;
-    badge.textContent = nationality;
-    badge.setAttribute("aria-label", nationality ? "Bandeira de nacionalidade" : "");
-    badge.title = "";
+    badge.hidden = !flag;
+    badge.replaceChildren();
+    if (flag) badge.append(flag);
   }
 }
 
 async function openProfileCustomizer() {
   if (!currentUser || !ownProfile) return;
   const editorCosmetics = profileCosmetics.length ? profileCosmetics : DEFAULT_PROFILE_COSMETICS;
-  const savedNationality = { br: "🇧🇷", us: "🇺🇸" }[ownProfile.nationality] || ownProfile.nationality || null;
-  const draft = { username: ownProfile.username, description: ownProfile.description || "", show_collection_status: Boolean(ownProfile.show_collection_status), collection_status: ownProfile.collection_status || "updated", nationality: savedNationality, avatar_id: ownProfile.avatar_id || "avatar_1", frame_id: ownProfile.frame_id || null, banner_id: ownProfile.banner_id || "banner_1", title_id: ownProfile.title_id || "title_pathfinder" };
+  const draft = { username: ownProfile.username, description: ownProfile.description || "", show_collection_status: Boolean(ownProfile.show_collection_status), collection_status: ownProfile.collection_status || "updated", country_code: countryCode(ownProfile.country_code) || null, avatar_id: ownProfile.avatar_id || "avatar_1", frame_id: ownProfile.frame_id || null, banner_id: ownProfile.banner_id || "banner_1", title_id: ownProfile.title_id || "title_pathfinder" };
   const modal = modalShell(`<section class="account-modal account-customizer-modal"><button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button><h2>Personalizar perfil</h2><div class="account-customizer-preview" data-customizer-preview><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><strong data-profile-handle></strong><span class="account-profile-nationality" data-profile-nationality></span><span data-profile-title-card></span></div><div class="account-profile-copy-editor"><label>Nickname<input data-profile-nickname maxlength="24" pattern="[A-Za-z0-9_]{3,24}" value="${ownProfile.username}"></label><label>Descrição para a Troca Global<textarea data-profile-description maxlength="160" placeholder="Ex.: Procuro Umbrais e variantes costeiras."></textarea></label><label>Bandeira<select data-profile-nationality-input><option value="">—</option><option value="🇧🇷">🇧🇷</option><option value="🇺🇸">🇺🇸</option></select></label><label class="account-collection-status-toggle"><input type="checkbox" data-show-collection-status> Destacar o estado da minha lista no perfil</label><label>Estado da lista<select data-collection-status><option value="updated">Lista atualizada</option><option value="outdated">Lista desatualizada</option></select></label></div><div class="account-customizer-tabs" data-customizer-tabs></div><div class="account-customizer-items" data-customizer-items></div><div class="account-modal-actions"><button type="button" data-save>Salvar alterações</button><button type="button" data-reset>Restaurar padrão</button><button type="button" data-account-close>Cancelar</button></div></section>`);
   const preview = modal.querySelector("[data-customizer-preview]");
   const tabs = modal.querySelector("[data-customizer-tabs]");
   const items = modal.querySelector("[data-customizer-items]");
   const nicknameInput = modal.querySelector("[data-profile-nickname]");
   const descriptionInput = modal.querySelector("[data-profile-description]");
-  const nationalityInput = modal.querySelector("[data-profile-nationality-input]");
+  const legacyCountryInput = modal.querySelector("[data-profile-nationality-input]");
   const showCollectionStatusInput = modal.querySelector("[data-show-collection-status]");
   const collectionStatusInput = modal.querySelector("[data-collection-status]");
   descriptionInput.value = draft.description;
-  nationalityInput.value = draft.nationality || "";
+  legacyCountryInput.closest("label").remove();
   showCollectionStatusInput.checked = draft.show_collection_status;
   collectionStatusInput.value = draft.collection_status;
   let category = "avatar";
@@ -1440,12 +1524,9 @@ async function openProfileCustomizer() {
     for (const key of ["avatar", "frame", "banner", "title"]) { const button=document.createElement("button"); button.textContent=({avatar:"Avatares",frame:"Molduras",banner:"Banners",title:"Títulos"})[key]; button.classList.toggle("is-active",key===category); button.onclick=()=>{category=key;draw();}; tabs.append(button); }
     for (const item of editorCosmetics.filter(item=>item.category===category)) { const button=document.createElement("button"); button.className="account-cosmetic-item"; button.classList.toggle("is-selected",draft[`${category}_id`]===item.id); const image=cosmeticUrl(item); button.innerHTML=`${image ? `<img src="${image}" alt="">` : ""}<span>${item.name}</span>`; button.onclick=()=>{draft[`${category}_id`]=item.id;draw();}; items.append(button); }
   };
-  nationalityInput.addEventListener("change", () => {
-    draft.nationality = nationalityInput.value.trim() || null;
-    draw();
-  });
-  modal.querySelector("[data-save]").onclick=async()=>{ draft.username=nicknameInput.value.trim().toLowerCase(); draft.description=descriptionInput.value.trim(); draft.nationality=nationalityInput.value.trim() || null; draft.show_collection_status=showCollectionStatusInput.checked; draft.collection_status=collectionStatusInput.value; if(!/^[a-zA-Z0-9_]{3,24}$/.test(draft.username)){showToast("Use de 3 a 24 letras, números ou _ no nickname.",true);return;} try { await restRequest(`profiles?id=eq.${encodeURIComponent(currentUser.id)}`,{method:"PATCH",body:draft,prefer:"return=minimal"}); Object.assign(ownProfile,draft); if(viewingProfile?.id===currentUser.id) Object.assign(viewingProfile,draft); closeModal(modal); mountProfilePanel(); showToast("Perfil personalizado."); } catch (error) { showToast(error.message || "Não foi possível salvar o perfil.", true); } };
-  modal.querySelector("[data-reset]").onclick=()=>{for(const key of ["avatar_id","frame_id","banner_id","title_id"])draft[key]=null;nationalityInput.value="";draft.nationality=null;draw();}; draw();
+  const picker = mountCountryPicker(modal.querySelector(".account-profile-copy-editor"), draft.country_code, code => { draft.country_code = code; draw(); });
+  modal.querySelector("[data-save]").onclick=async()=>{ draft.username=nicknameInput.value.trim().toLowerCase(); draft.description=descriptionInput.value.trim(); draft.country_code=countryCode(draft.country_code) || null; draft.show_collection_status=showCollectionStatusInput.checked; draft.collection_status=collectionStatusInput.value; if(!/^[a-zA-Z0-9_]{3,24}$/.test(draft.username)){showToast("Use de 3 a 24 letras, números ou _ no nickname.",true);return;} try { await restRequest(`profiles?id=eq.${encodeURIComponent(currentUser.id)}`,{method:"PATCH",body:draft,prefer:"return=minimal"}); Object.assign(ownProfile,draft); if(viewingProfile?.id===currentUser.id) Object.assign(viewingProfile,draft); closeModal(modal); mountProfilePanel(); showToast("Perfil personalizado."); } catch (error) { showToast(error.message || "Não foi possível salvar o perfil.", true); } };
+  modal.querySelector("[data-reset]").onclick=()=>{for(const key of ["avatar_id","frame_id","banner_id","title_id"])draft[key]=null;draft.country_code=null;picker.clear();draw();}; draw();
 }
 
 function mountProfilePanel() {
@@ -1973,7 +2054,11 @@ function tradeCard(group, owner, info) {
 
   const label = document.createElement("span");
   label.className = "account-trade-card-label";
-  label.textContent = `${owner}: ${group.count} cópias`;
+  const ownerProfile = owner && typeof owner === "object" ? owner : null;
+  const ownerText = ownerProfile ? `@${ownerProfile.username}` : owner;
+  const badge = createCountryBadge(ownerProfile?.country_code);
+  if (badge) label.append(badge, " ");
+  label.append(`${ownerText}: ${group.count} cópias`);
 
   card.append(number, image, name, variant, label);
   return card;
@@ -2011,8 +2096,8 @@ async function openDuplicateComparison() {
   `);
   const grid = modal.querySelector("[data-exclusive-duplicates-grid]");
   const sections = [
-    { owner: `@${ownProfile.username}`, groups: mine, title: "Seus repetidos que a outra pessoa não tem" },
-    { owner: `@${viewingProfile.username}`, groups: theirs, title: "Repetidos dela que você não tem" }
+    { owner: ownProfile, groups: mine, title: "Seus repetidos que a outra pessoa não tem" },
+    { owner: viewingProfile, groups: theirs, title: "Repetidos dela que você não tem" }
   ];
   for (const section of sections) {
     const element = document.createElement("section");
@@ -2098,6 +2183,8 @@ async function openStageMatchedDuplicateComparison() {
     </section>
   `);
   const grid = modal.querySelector("[data-trade-grid]");
+  const comparisonBadge = createCountryBadge(viewingProfile.country_code);
+  if (comparisonBadge) modal.querySelector("#account-comparison-title").append(" ", comparisonBadge);
   const message = modal.querySelector("[data-trade-message]");
   if (!catalogForTrades().size) {
     message.textContent = "O catálogo da wiki não foi carregado; atualize a página e tente novamente.";
@@ -2110,11 +2197,11 @@ async function openStageMatchedDuplicateComparison() {
   for (const pair of uniquePairs.slice(0, 30)) {
     const suggestion = document.createElement("article");
     suggestion.className = "account-trade-suggestion";
-    suggestion.append(tradeCard(pair.mine, `@${ownProfile.username}`, pair.mineInfo));
+    suggestion.append(tradeCard(pair.mine, ownProfile, pair.mineInfo));
     const arrow = document.createElement("div");
     arrow.className = "account-trade-arrow";
     arrow.textContent = "⇄";
-    suggestion.append(arrow, tradeCard(pair.theirs, `@${viewingProfile.username}`, pair.theirInfo));
+    suggestion.append(arrow, tradeCard(pair.theirs, viewingProfile, pair.theirInfo));
     grid.append(suggestion);
   }
 }

@@ -211,6 +211,14 @@
 .account-profile-nationality { display:inline-flex; align-items:center; justify-content:center; width:22px; height:17px; border:1px solid #ffffffa8; border-radius:4px; background:#ffffff20; font-size:14px!important; line-height:1; opacity:1!important; }
 .account-profile-nationality[hidden] { display:none; }
 .account-nationality-badge { display:inline-block; font-size:15px; line-height:1; vertical-align:middle; }
+.account-profile-nationality .account-country-badge { width:100%; height:100%; }
+.account-country-badge,.account-country-option-flag { display:inline-block; width:19px; height:19px; flex:0 0 19px; object-fit:contain; vertical-align:middle; transition:transform .16s ease; }
+.account-country-badge:hover,.account-country-option:hover .account-country-option-flag { transform:scale(1.12); }
+.account-country-picker { grid-column:1 / -1; position:relative; }
+.account-country-options { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); max-height:220px; overflow:auto; gap:4px; padding:6px; border:1px solid #c9c8d1; border-radius:7px; background:#fff; }
+.account-country-option { display:flex; align-items:center; gap:7px; min-width:0; padding:5px 7px!important; color:#343348!important; background:#f3f2f7!important; text-align:left; }
+.account-country-option span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.account-country-option.is-selected { outline:2px solid #6e45b8; background:#e9e1fb!important; }
 .account-profile-copy .account-profile-nationality { grid-column:2; align-self:center; }
 .account-customizer-modal { width:min(100%,760px); }
 .account-customizer-preview { position:relative; height:190px; overflow:hidden; border-radius:10px; background:#29233f; color:#fff; margin-bottom:14px; }
