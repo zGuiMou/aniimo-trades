@@ -560,6 +560,12 @@
   width: min(100%, 1220px);
 }
 
+.account-umbral-comparison-modal h2 {
+  min-height: 34px;
+  margin-right: 42px;
+  margin-left: 42px;
+}
+
 .account-umbral-comparison-tabs {
   display: flex;
   flex-wrap: wrap;

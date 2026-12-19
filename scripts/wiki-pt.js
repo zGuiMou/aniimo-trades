@@ -62,7 +62,15 @@
     ["Estado da lista", "List status"], ["Lista atualizada", "Up to date"], ["Lista desatualizada", "Out of date"],
     ["Avatares", "Avatars"], ["Molduras", "Frames"], ["Títulos", "Titles"],
     ["Salvar alterações", "Save changes"], ["Restaurar padrão", "Restore default"],
-    ["Ex.: Procuro Umbrais e variantes costeiras.", "E.g. I am looking for Umbrals and coastal variants."]
+    ["Ex.: Procuro Umbrais e variantes costeiras.", "E.g. I am looking for Umbrals and coastal variants."],
+    ["Compare repetidos para troca e Aniimos únicos que somente uma das coleções possui.", "Compare duplicates for trade and Aniimos unique to only one collection."],
+    ["Carregando coleções…", "Loading collections…"], ["Tipo de comparação", "Comparison type"],
+    ["Umbrais repetidos para troca", "Duplicate Umbrals for trade"],
+    ["Cópias repetidas que a outra pessoa ainda não possui.", "Duplicate copies the other person does not own yet."],
+    ["Aniimos únicos das coleções", "Unique Aniimos in the collections"],
+    ["Inclui apenas Aniimos com uma única cópia que a outra pessoa ainda não tem.", "Includes only Aniimos with one copy that the other person does not own yet."],
+    ["Nenhum Aniimo nesta lista.", "No Aniimos in this list."],
+    ["Voltar para Troca Global", "Back to Global Trading"]
   ]);
   const translations = new Map([
     ["title", "Wiki Aniimo"],
@@ -129,7 +137,21 @@
     const progress = value.match(/^Umbrais: (\d+)\/(\d+) \((\d+)%\)$/);
     if (progress) return `Umbrals: ${progress[1]}/${progress[2]} (${progress[3]}%)`;
     const progressLabel = value.match(/^Progresso Umbrais: (\d+) de (\d+)$/);
-    return progressLabel ? `Umbrals progress: ${progressLabel[1]} of ${progressLabel[2]}` : value;
+    if (progressLabel) return `Umbrals progress: ${progressLabel[1]} of ${progressLabel[2]}`;
+    const tradeTitle = value.match(/^Troca de Umbrais com (.+)$/);
+    if (tradeTitle) return `Umbral Trade with ${tradeTitle[1]}`;
+    const ownDuplicates = value.match(/^Seus repetidos \((\d+)\)$/);
+    if (ownDuplicates) return `Your duplicates (${ownDuplicates[1]})`;
+    const theirDuplicates = value.match(/^Repetidos de (.+) \((\d+)\)$/);
+    if (theirDuplicates) return `Duplicates of ${theirDuplicates[1]} (${theirDuplicates[2]})`;
+    const yourExclusives = value.match(/^Somente você possui \((\d+)\)$/);
+    if (yourExclusives) return `Only you have (${yourExclusives[1]})`;
+    const theirExclusives = value.match(/^Somente (.+) possui \((\d+)\)$/);
+    if (theirExclusives) return `Only ${theirExclusives[1]} has (${theirExclusives[2]})`;
+    const copyCount = value.match(/^(.+): (\d+) cópias$/);
+    if (copyCount) return `${copyCount[1]}: ${copyCount[2]} copies`;
+    const umbralVariant = value.match(/^(.*) • Umbrais$/);
+    return umbralVariant ? `${umbralVariant[1]} • Umbrals` : value;
   }
 
   function isCardName(node) {
