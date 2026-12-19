@@ -1,4 +1,61 @@
 (() => {
+  const KNOWN_LOCALES = new Set(["en", "ja", "ko", "tw", "de", "fr", "es", "pt", "ru", "id", "th", "vi"]);
+  const CARD_LANGUAGE_KEY = "aniimo-card-language";
+  const ENGLISH_CARD_NAMES = Object.freeze({
+    "001": "Emberpup", "002": "Flameruff", "003": "Scorchhowl", "004": "Inferlupa", "005": "Celestis", "006": "Stellarys", "007": "Chirpi", "008": "Tromber", "009": "Cornet", "010": "Tubster",
+    "011": "Iris", "012": "Irisal", "013": "Skippy", "014": "Pranky", "015": "Glacy", "016": "Leafy", "017": "Nimbi", "018": "Turbo", "019": "Dreaple", "020": "Hummin",
+    "021": "Hexxin", "022": "Tuckin", "023": "Budclaw", "024": "Shrubclaw", "025": "Geoclaw", "026": "Sparki", "027": "Flamerion", "028": "Flutternym", "029": "Gracewing", "030": "Somniwing",
+    "031": "Eko", "032": "Eklue", "033": "Budsquire", "034": "Thornblade", "035": "Melloblum", "036": "Pomegg", "037": "Pomawk", "038": "Dewy", "039": "Fragrancier", "040": "Wisptis",
+    "041": "Ignitis", "042": "Bonesky", "043": "Fenrier", "044": "Glynsera", "045": "Bolty", "046": "Blazen", "047": "Squarrel", "048": "Squashel", "049": "Susuta", "050": "Popota",
+    "051": "Piopiota", "052": "Panpanta", "053": "Shelly", "054": "Sheldon", "055": "Sherro", "056": "Baleetle", "057": "Waleetle", "058": "Bouldus", "059": "Fentuft", "060": "Fenmane",
+    "061": "Helmut", "062": "Pawney", "063": "Rookey", "064": "Jawling", "065": "Helmwhelp", "066": "Helgon", "067": "Infergon", "068": "Cubbo", "069": "Grizbo", "070": "Pebbling",
+    "071": "Lavazar", "072": "Magmarex", "073": "Geodeback", "074": "Minespine", "075": "Cozite", "076": "Bailite", "077": "Bulbly", "078": "Veilfloat", "079": "Luminelle", "080": "Fahloo",
+    "081": "Erlath", "082": "Besauce", "083": "Reefish", "084": "Coraliz", "085": "Hypnowl", "086": "Mesmerowl", "087": "Dewlop", "088": "Dewple", "089": "Coinwisp", "090": "Pouchwisp",
+    "091": "Bubbeep", "092": "Glameep", "093": "Popapus", "094": "Gachapus", "095": "Sugarfish", "096": "Sugarslime", "097": "Sugartini", "098": "Lilipole", "099": "Scrubbit", "100": "Salabask",
+    "101": "Crocobask", "102": "Puffby", "103": "Buffby", "104": "Royalby", "105": "Saws", "106": "Whirlbite", "107": "Prawnch", "108": "Jabster", "109": "Jeglid", "110": "Jeburst",
+    "111": "Ekrim", "112": "Malangel", "113": "Malevsera", "114": "Cheekie", "115": "Wavwal", "116": "Tempecho", "117": "Tempelody", "118": "Jarley", "119": "Jargoyle", "120": "Jartillary",
+    "121": "Stroop", "122": "Streap", "123": "Stromp", "124": "Tressix", "125": "Stashix", "10001": "Irisalis", "10002": "Dazmand", "10003": "Fulmintis", "10004": "Hoptail", "10006": "Hypnyto",
+    "10007": "Jaguaraun", "10008": "Frostwingel", "10009": "Conchkid", "10010": "Tempestra", "11001": "Sparkelf", "99996": "Lunara", "99998": "Helion"
+  });
+  const ENGLISH_INTERFACE_TEXT = new Map([
+    ["Entrar / criar conta", "Sign in / create account"],
+    ["Configurar conta", "Set up account"],
+    ["Troca Global", "Global Trading"],
+    ["Meu perfil", "My profile"],
+    ["Sair", "Sign out"],
+    ["Compare coleções, descubra Umbrais repetidos e Aniimos exclusivos para negociar.", "Compare collections, find duplicate Umbrais and exclusive Aniimos to trade."],
+    ["Repetidos Global", "Global Duplicates"],
+    ["Únicos Global", "Global Exclusives"],
+    ["Buscar usuario", "Search user"],
+    ["Nome de usuario", "Username"],
+    ["Carregando ranking…", "Loading rankings…"],
+    ["Sem descrição.", "No description."],
+    ["Ver perfil", "View profile"],
+    ["Repetidos", "Duplicates"],
+    ["Únicos", "Exclusives"],
+    ["Nenhum usuario encontrado.", "No users found."],
+    ["Ainda nao ha usuarios para mostrar.", "There are no users to show yet."],
+    ["Mostrar apenas os Aniimos que tenho", "Show only Aniimos I own"],
+    ["Mostrar apenas os Aniimos que não tenho", "Show only Aniimos I don't own"],
+    ["Mostrar apenas repetidos", "Show only duplicates"],
+    ["Copiar link público", "Copy public link"],
+    ["Voltar à página inicial", "Back to home"],
+    ["Região:", "Region:"],
+    ["Planícies Ventosas", "Windy Plains"], ["Ilhas Sussurrantes", "Whispering Isles"],
+    ["Elementos:", "Elements:"],
+    ["Funções:", "Roles:"],
+    ["Estágio:", "Stage:"],
+    ["Ordenar por", "Sort by"],
+    ["Expandir filtros", "Expand filters"],
+    ["Recolher filtros", "Collapse filters"],
+    ["Sagrado", "Light"], ["Fogo", "Fire"], ["Gelo", "Ice"], ["Sombrio", "Dark"],
+    ["Elétrico", "Lightning"], ["Planta", "Grass"], ["Água", "Water"], ["Pedra", "Rock"], ["Vento", "Wind"],
+    ["Dano (DPS)", "DPS"], ["Cura", "Heal"], ["Suporte", "Support"], ["Ruptura", "BREAK"], ["Energia", "REGEN"],
+    ["Estágio 1", "Lumin Stage"], ["Estágio 2", "Gamma Stage"], ["Estágio 3", "Nova Stage"],
+    ["Fechar", "Close"], ["Cancelar", "Cancel"], ["Salvar", "Save"], ["Entrar", "Sign in"], ["Criar conta", "Create account"],
+    ["Entrar na coleção", "Sign in to your collection"], ["Enviar link de acesso", "Send access link"],
+    ["E-mail", "Email"], ["Senha", "Password"], ["Usuários", "Users"], ["Conta e perfil", "Account and profile"]
+  ]);
   const translations = new Map([
     ["title", "Wiki Aniimo"],
     ["aniimoWiki", "Wiki Aniimo"],
@@ -29,6 +86,150 @@
   ]);
   let initialCardCount = 0;
   let filterResetTimer = 0;
+  let cardLanguage = localStorage.getItem(CARD_LANGUAGE_KEY) === "en" ? "en" : "pt";
+  const interfaceOriginalText = new WeakMap();
+
+  function redirectToPortugueseBase() {
+    const match = location.pathname.match(/^\/([^/]+)(\/.*)?$/);
+    const locale = match?.[1]?.toLowerCase();
+    if (!locale || !KNOWN_LOCALES.has(locale) || locale === "pt") return false;
+
+    location.replace(`/pt${match[2] || ""}${location.search}${location.hash}`);
+    return true;
+  }
+
+  function cardNumber(card) {
+    const number = card.querySelector(".aniimo-item-top-image span")?.textContent.match(/NO\.(\d+)/i)?.[1] ||
+      card.getAttribute("href")?.match(/\/item\/(\d+)/i)?.[1] || "";
+    return number.length < 3 ? number.padStart(3, "0") : number;
+  }
+
+  function interfaceTranslation(value) {
+    const exact = ENGLISH_INTERFACE_TEXT.get(value);
+    if (exact) return exact;
+    const count = value.match(/^(\d+) Aniimos na coleção\.$/);
+    return count ? `${count[1]} Aniimos in collection.` : value;
+  }
+
+  function isCardName(node) {
+    return Boolean(node.parentElement?.closest(".aniimo-item-container .text-center"));
+  }
+
+  function applyInterfaceLanguage(root = document) {
+    const textNodes = [];
+    if (root.nodeType === Node.TEXT_NODE) textNodes.push(root);
+    else {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) textNodes.push(walker.currentNode);
+    }
+    for (const node of textNodes) {
+      if (!node.parentElement || node.parentElement.closest("script, style") || isCardName(node)) continue;
+      const original = interfaceOriginalText.get(node) || node.nodeValue;
+      const trimmed = original.trim();
+      const translated = interfaceTranslation(trimmed);
+      if (cardLanguage === "en" && translated !== trimmed) {
+        interfaceOriginalText.set(node, original);
+        const next = original.replace(trimmed, translated);
+        if (node.nodeValue !== next) node.nodeValue = next;
+      } else if (cardLanguage === "pt" && interfaceOriginalText.has(node)) {
+        node.nodeValue = original;
+        interfaceOriginalText.delete(node);
+      }
+    }
+
+    const elements = root.matches?.("[placeholder], [aria-label], [title]") ? [root] :
+      root.querySelectorAll?.("[placeholder], [aria-label], [title]") || [];
+    elements.forEach(element => {
+      for (const attribute of ["placeholder", "aria-label", "title"]) {
+        const value = element.getAttribute(attribute);
+        if (!value) continue;
+        const dataKey = `aniimoPt${attribute.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())}`;
+        const original = element.dataset[dataKey] || value;
+        const translated = interfaceTranslation(original);
+        if (cardLanguage === "en" && translated !== original) {
+          element.dataset[dataKey] = original;
+          element.setAttribute(attribute, translated);
+        } else if (cardLanguage === "pt" && element.dataset[dataKey]) {
+          element.setAttribute(attribute, original);
+          delete element.dataset[dataKey];
+        }
+      }
+    });
+  }
+
+  function applyCardLanguage(root = document) {
+    const cards = root.matches?.(".aniimo-item-container") ? [root] :
+      root.querySelectorAll?.(".aniimo-item-container") || [];
+    cards.forEach(card => {
+      const name = card.querySelector(".text-center span");
+      if (!name) return;
+      if (!name.dataset.aniimoNamePt) name.dataset.aniimoNamePt = name.textContent.trim();
+      const translatedName = ENGLISH_CARD_NAMES[cardNumber(card)];
+      const nextName = cardLanguage === "en" && translatedName
+        ? translatedName
+        : name.dataset.aniimoNamePt;
+      if (name.textContent !== nextName) {
+        // Manter o nó de texto evita disparar mutações childList para cada
+        // card. O perfil observa a grade e essas centenas de notificações
+        // poderiam re-renderizar o painel durante a troca de idioma.
+        if (name.childNodes.length === 1 && name.firstChild.nodeType === Node.TEXT_NODE) {
+          name.firstChild.nodeValue = nextName;
+        } else {
+          name.textContent = nextName;
+        }
+      }
+    });
+  }
+
+  function setCardLanguage(language) {
+    cardLanguage = language === "en" ? "en" : "pt";
+    localStorage.setItem(CARD_LANGUAGE_KEY, cardLanguage);
+    applyCardLanguage();
+    applyInterfaceLanguage();
+    installLanguageSwitcher();
+  }
+
+  function installLanguageSwitcher() {
+    const host = document.querySelector(".site-header__language");
+    if (!host) return;
+
+    const nativePopover = host.querySelector(".popover-wrapper");
+    if (nativePopover) {
+      nativePopover.hidden = true;
+      nativePopover.setAttribute("aria-hidden", "true");
+    }
+    const existingSwitcher = host.querySelector(".aniimo-language-switcher");
+    if (existingSwitcher) {
+      existingSwitcher.querySelectorAll("button").forEach(button => {
+        const active = button.dataset.language === cardLanguage;
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-pressed", String(active));
+      });
+      return;
+    }
+
+    const switcher = document.createElement("nav");
+    switcher.className = "aniimo-language-switcher";
+    switcher.setAttribute("aria-label", "Language selector");
+    for (const [language, label] of [["pt", "Português"], ["en", "English"]]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.lang = language === "pt" ? "pt-BR" : "en";
+      button.dataset.language = language;
+      button.classList.toggle("is-active", language === cardLanguage);
+      button.setAttribute("aria-pressed", String(language === cardLanguage));
+      button.addEventListener("click", event => {
+        // O controle fica dentro do cabeçalho da wiki original. Não deixe o
+        // clique alcançar os manipuladores nativos de troca de rota.
+        event.preventDefault();
+        event.stopPropagation();
+        setCardLanguage(language);
+      });
+      switcher.appendChild(button);
+    }
+    host.appendChild(switcher);
+  }
 
   function localizeText(node) {
     if (node.parentElement?.closest("script, style")) return;
@@ -52,8 +253,12 @@
   }
 
   function start() {
+    if (redirectToPortugueseBase()) return;
+    installLanguageSwitcher();
     document.title = "Wiki Aniimo – Índice completo de Aniimos";
     localizeSubtree(document.documentElement);
+    applyCardLanguage();
+    applyInterfaceLanguage();
     const grid = document.querySelector(".aniimo-list-grid");
     initialCardCount = grid?.querySelectorAll(
       ":scope > a.aniimo-item-container:not([data-account-profile-clone])"
@@ -80,9 +285,18 @@
 
     const observer = new MutationObserver(records => {
       for (const record of records) {
-        if (record.type === "characterData") localizeText(record.target);
-        for (const node of record.addedNodes) localizeSubtree(node);
+        if (record.type === "characterData") {
+          localizeText(record.target);
+          applyInterfaceLanguage(record.target);
+          continue;
+        }
+        for (const node of record.addedNodes) {
+          localizeSubtree(node);
+          applyCardLanguage(node);
+          applyInterfaceLanguage(node);
+        }
       }
+      installLanguageSwitcher();
     });
     observer.observe(document.documentElement, {
       childList: true,

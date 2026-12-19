@@ -1,13 +1,15 @@
+.site-header__search,
+.site-header__search-button {
+  display: none !important;
+}
+
 .account-toolbar {
-  position: fixed;
-  z-index: 10020;
-  top: 68px;
-  right: max(calc((100vw - 978px) / 2 + 20px), 12px);
   display: flex;
   flex-shrink: 0;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
-  font: 14px/1.3 Arial, sans-serif;
+  margin-right: 10px;
+  font: 12px/1.3 Arial, sans-serif;
 }
 
 .account-fan-notice {
@@ -42,6 +44,14 @@
 .account-toolbar button:disabled {
   cursor: not-allowed;
   opacity: .6;
+}
+
+.account-toolbar .account-profile-button {
+  background: #218b45;
+}
+
+.account-toolbar .account-profile-button:hover {
+  background: #18743a;
 }
 
 .aniimo-options-variants-all,
@@ -131,6 +141,35 @@
   font-size: 10px;
   font-weight: 700;
   line-height: 1.1;
+}
+
+.aniimo-language-switcher {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font: 500 12px/1 Arial, sans-serif;
+}
+
+.aniimo-language-switcher button {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  color: #57576b;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  opacity: .65;
+}
+
+.aniimo-language-switcher button:hover,
+.aniimo-language-switcher button:focus-visible,
+.aniimo-language-switcher button.is-active {
+  color: #353547;
+  font-weight: 700;
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .account-not-owned:hover {
@@ -924,14 +963,27 @@
 }
 
 @media (max-width: 600px) {
+  .site-header__controls {
+    gap: 4px !important;
+  }
+
+  .site-header__language {
+    gap: 3px;
+  }
+
+  .aniimo-language-switcher {
+    gap: 3px;
+    font-size: 10px;
+  }
+
   .account-toolbar {
-    right: 8px;
-    gap: 5px;
+    gap: 4px;
+    margin-right: 6px;
   }
 
   .account-toolbar button {
-    padding: 7px 8px;
-    font-size: 12px;
+    padding: 6px 7px;
+    font-size: 10px;
   }
 
   .account-modal {
@@ -960,22 +1012,6 @@
 
   .account-trade-card {
     min-height: 158px;
-  }
-}
-
-@media (max-width: 767px) {
-  .account-toolbar {
-    top: 50px;
-  }
-
-  .main-content {
-    padding-top: 84px !important;
-  }
-}
-
-@media (min-width: 768px) {
-  .main-content {
-    padding-top: 104px !important;
   }
 }
 

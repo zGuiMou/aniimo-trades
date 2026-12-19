@@ -425,7 +425,6 @@ function renderToolbar() {
     toolbar = document.createElement("nav");
     toolbar.className = "account-toolbar";
     toolbar.setAttribute("aria-label", "Conta e perfil");
-    document.body.append(toolbar);
     toolbar.addEventListener("click", async event => {
       const action = event.target.closest("[data-account-action]")?.dataset.accountAction;
       if (!action) return;
@@ -438,6 +437,13 @@ function renderToolbar() {
       if (action === "ranking") openRanking();
       if (action === "logout") await signOut();
     });
+  }
+  const languageHost = document.querySelector(".site-header__language");
+  if (languageHost) {
+    const switcher = languageHost.querySelector(".aniimo-language-switcher");
+    languageHost.insertBefore(toolbar, switcher || null);
+  } else if (!toolbar.isConnected) {
+    document.body.append(toolbar);
   }
   toolbar.replaceChildren();
   if (!currentUser || !ownProfile) {
@@ -458,6 +464,7 @@ function renderToolbar() {
     const profile = document.createElement("button");
     profile.type = "button";
     profile.dataset.accountAction = "profile";
+    profile.className = "account-profile-button";
     profile.textContent = "Meu perfil";
     toolbar.append(profile);
     const logout = document.createElement("button");
@@ -588,9 +595,9 @@ function openRanking() {
   findTrades.addEventListener("click", () => openUmbralTradeFinder(profiles, modal));
   findUnique.addEventListener("click", () => openUmbralTradeFinder(profiles, modal, "unique"));
   search.focus();
-  Promise.all([loadProfiles(), loadUmbralPathsByUser()]).then(([rows, pathsByUser]) => {
-    const catalog = umbralsCatalogPaths();
-    const total = catalog.size;
+  const catalog = umbralsCatalogPaths();
+  const total = catalog.size;
+  const updateProfiles = (rows, pathsByUser = new Map()) => {
     profiles = (rows || []).map(profile => {
       // O perfil contabiliza toda forma de Umbral salva pelo usuário. A Troca
       // Global deve usar exatamente o mesmo critério, sem descartar formas que
@@ -604,11 +611,27 @@ function openRanking() {
     }).sort((first, second) =>
       second.current - first.current || first.username.localeCompare(second.username, "pt-BR")
     ).map((profile, index) => ({ ...profile, rank: index + 1 }));
+  };
+
+  // Render users immediately. Collection progress is an enhancement and must
+  // never block the directory if its larger request is slow or unavailable.
+  loadProfiles().then(rows => {
+    updateProfiles(rows);
     message.textContent = "";
-    findTrades.disabled = false;
-    findUnique.disabled = false;
     render();
-  }).catch(error => { message.textContent = error.message; });
+    return loadUmbralPathsByUser().catch(error => {
+      console.warn("Não foi possível calcular o progresso das coleções.", error);
+      return new Map();
+    }).then(pathsByUser => {
+      updateProfiles(rows, pathsByUser);
+      message.textContent = "";
+      findTrades.disabled = false;
+      findUnique.disabled = false;
+      render();
+    });
+  }).catch(error => {
+    message.textContent = error.message;
+  });
 }
 
 async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates") {
@@ -995,8 +1018,10 @@ function isPrismanaCard(anchor) {
 }
 
 function isHiddenAniimoCard(anchor) {
+  const originalName = anchor.querySelector(".text-center span")?.dataset.aniimoNamePt || "";
   return isPrismanaCard(anchor) ||
-    isHiddenAniimoName(cardDisplayName(anchor));
+    isHiddenAniimoName(cardDisplayName(anchor)) ||
+    isHiddenAniimoName(originalName);
 }
 
 function backgroundMode(anchor) {
@@ -1276,6 +1301,14 @@ function startGridObserver() {
     // Reaplicamos a configuração também nessas recriações.
     configureAniimoFilters();
     observeGrid(document.querySelector(".aniimo-list-grid"));
+    // A hidratação da wiki pode substituir todo o cabeçalho depois de nosso
+    // primeiro render. Recrie a barra apenas quando ela tiver sido removida
+    // ou deslocada, evitando atualizações repetidas a cada mutação da página.
+    const languageHost = document.querySelector(".site-header__language");
+    const toolbar = document.querySelector(".account-toolbar");
+    if (languageHost && (!toolbar || toolbar.parentElement !== languageHost)) {
+      renderToolbar();
+    }
     if (profileMode && observedGrid) mountProfilePanel();
   });
   observer.observe(document.body, { childList: true, subtree: true });
@@ -1443,23 +1476,31 @@ function mountProfilePanel() {
   }
   const title = profilePanel.querySelector("[data-profile-title]");
   const status = profilePanel.querySelector("[data-profile-status]");
+  // O seletor de idioma pode trocar o texto exibido sem alterar este valor
+  // fonte. Comparar somente textContent faria este painel reescrever o
+  // português a cada atualização e criaria um ciclo com o tradutor.
+  const setProfilePanelText = (element, text) => {
+    if (element.dataset.accountSourceText === text) return;
+    element.dataset.accountSourceText = text;
+    if (element.textContent !== text) element.textContent = text;
+  };
   const titleText = viewingProfile ? `Coleção de @${viewingProfile.username}` : "Perfil público";
   const statusText = profileError || (viewingProfile
     ? `${viewingRows.length} Aniimos na coleção${currentUser?.id === viewingProfile.id ? " — este é o seu perfil" : ""}.`
     : "Carregando perfil público…");
-  if (title.textContent !== titleText) title.textContent = titleText;
+  setProfilePanelText(title, titleText);
   const identity = profilePanel.querySelector("[data-profile-identity]");
   if (viewingProfile) renderProfileIdentity(viewingProfile, identity);
   const collectionStatus = profilePanel.querySelector("[data-collection-status]");
   const collectionStatusText = collectionStatusLabel(viewingProfile);
   collectionStatus.hidden = !collectionStatusText;
   collectionStatus.classList.toggle("is-outdated", viewingProfile?.collection_status === "outdated");
-  if (collectionStatus.textContent !== collectionStatusText) collectionStatus.textContent = collectionStatusText;
+  setProfilePanelText(collectionStatus, collectionStatusText);
   // A aplicação visual pública fica isolada do carregamento da grade; o editor
   // continua com preview em tempo real sem comprometer esta rota.
   profilePanel.querySelector("[data-customize-profile]").hidden = currentUser?.id !== viewingProfile?.id;
   status.classList.toggle("account-profile-error", Boolean(profileError));
-  if (status.textContent !== statusText) status.textContent = statusText;
+  setProfilePanelText(status, statusText);
   const compare = profilePanel.querySelector("[data-compare-duplicates]");
   const canCompare = Boolean(currentUser && viewingProfile && currentUser.id !== viewingProfile.id);
   compare.hidden = !canCompare;
@@ -1468,7 +1509,7 @@ function mountProfilePanel() {
   const progressTrack = profilePanel.querySelector("[data-umbrals-progress-track]");
   const progressFill = profilePanel.querySelector("[data-umbrals-progress-fill]");
   const progressText = `Umbrais: ${progress.current}/${progress.total} (${progress.percent}%)`;
-  if (progressLabel.textContent !== progressText) progressLabel.textContent = progressText;
+  setProfilePanelText(progressLabel, progressText);
   progressTrack.setAttribute("aria-valuenow", String(progress.percent));
   progressTrack.setAttribute("aria-label", `Progresso Umbrais: ${progress.current} de ${progress.total}`);
   const progressWidth = `${progress.percent}%`;
