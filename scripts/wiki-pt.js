@@ -64,7 +64,7 @@
     ["Salvar alterações", "Save changes"], ["Restaurar padrão", "Restore default"],
     ["Ex.: Procuro Umbrais e variantes costeiras.", "E.g. I am looking for Umbrals and coastal variants."],
     ["Nacionalidade", "Nationality"], ["Não exibir bandeira", "Do not display a flag"],
-    ["Bandeira (emoji)", "Flag (emoji)"], ["Bandeira de nacionalidade", "Nationality flag"],
+    ["Bandeira", "Flag"], ["Bandeira de nacionalidade", "Nationality flag"],
     ["🇧🇷 Brasil", "🇧🇷 Brazil"], ["🇺🇸 Estados Unidos", "🇺🇸 United States"],
     ["Compare repetidos para troca e Aniimos únicos que somente uma das coleções possui.", "Compare duplicates for trade and Aniimos unique to only one collection."],
     ["Carregando coleções…", "Loading collections…"], ["Tipo de comparação", "Comparison type"],

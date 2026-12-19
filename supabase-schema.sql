@@ -32,6 +32,20 @@ alter table public.profiles
   drop constraint if exists profiles_nationality_check;
 
 update public.profiles
+set nationality = case nationality
+  when 'br' then '🇧🇷'
+  when 'us' then '🇺🇸'
+  when '🇧🇷' then '🇧🇷'
+  when '🇺🇸' then '🇺🇸'
+  else null
+end
+where nationality is not null;
+
+alter table public.profiles
+  add constraint profiles_nationality_check
+    check (nationality in ('🇧🇷', '🇺🇸'));
+
+update public.profiles
 set avatar_id = coalesce(avatar_id, 'avatar_1'),
     banner_id = coalesce(banner_id, 'banner_1');
 
