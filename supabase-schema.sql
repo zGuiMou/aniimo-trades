@@ -16,6 +16,7 @@ alter table public.profiles
   add column if not exists frame_id text,
   add column if not exists banner_id text,
   add column if not exists title_id text,
+  add column if not exists nationality text,
   add column if not exists description text not null default ''
     check (char_length(description) <= 160),
   add column if not exists show_collection_status boolean not null default false,
@@ -26,6 +27,9 @@ alter table public.profiles
 alter table public.profiles
   alter column avatar_id set default 'avatar_1',
   alter column banner_id set default 'banner_1';
+
+alter table public.profiles
+  drop constraint if exists profiles_nationality_check;
 
 update public.profiles
 set avatar_id = coalesce(avatar_id, 'avatar_1'),

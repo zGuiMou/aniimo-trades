@@ -249,7 +249,7 @@ async function authUser(retried = false) {
 }
 
 function profileQuery(field, value) {
-  const params = new URLSearchParams({ select: "id,username,description,collection_updated_at,show_collection_status,collection_status,avatar_id,frame_id,banner_id,title_id,is_admin", [field]: `eq.${value}`, limit: "1" });
+  const params = new URLSearchParams({ select: "id,username,description,collection_updated_at,show_collection_status,collection_status,avatar_id,frame_id,banner_id,title_id,nationality,is_admin", [field]: `eq.${value}`, limit: "1" });
   return `profiles?${params}`;
 }
 
@@ -277,11 +277,17 @@ async function loadProfiles() {
   const profiles = [];
   const pageSize = 1000;
   let includeDescription = true;
+  let includeNationality = true;
   for (let offset = 0; ; offset += pageSize) {
+    const select = [
+      "id,username",
+      includeDescription && "description",
+      "created_at,collection_updated_at,show_collection_status,collection_status,avatar_id,frame_id,banner_id,title_id",
+      includeNationality && "nationality",
+      "is_admin"
+    ].filter(Boolean).join(",");
     const params = new URLSearchParams({
-      select: includeDescription
-        ? "id,username,description,created_at,collection_updated_at,show_collection_status,collection_status,avatar_id,frame_id,banner_id,title_id,is_admin"
-        : "id,username,created_at,collection_updated_at,avatar_id,frame_id,banner_id,title_id,is_admin",
+      select,
       order: "username.asc",
       limit: String(pageSize),
       offset: String(offset)
@@ -290,8 +296,9 @@ async function loadProfiles() {
     try {
       page = await restRequest(`profiles?${params}`);
     } catch (error) {
-      if (!includeDescription) throw error;
-      includeDescription = false;
+      if (includeDescription) includeDescription = false;
+      else if (includeNationality) includeNationality = false;
+      else throw error;
       offset -= pageSize;
       continue;
     }
@@ -540,6 +547,13 @@ function openRanking() {
 
     const name = document.createElement("strong");
     name.textContent = profile.username;
+    if (profile.nationality) {
+      const nationality = document.createElement("span");
+      nationality.className = "account-nationality-badge";
+      nationality.textContent = profile.nationality;
+      nationality.setAttribute("aria-label", "Bandeira de nacionalidade");
+      name.append(" ", nationality);
+    }
     const description = document.createElement("span");
     description.className = "account-ranking-description";
     description.textContent = profile.description?.trim() || "Sem descrição.";
@@ -1369,7 +1383,7 @@ function collectionStatusLabel(profile) {
 
 function renderProfileIdentity(profile, container) {
   if (!container) return;
-  const identityKey = [profile?.username, profile?.avatar_id, profile?.frame_id, profile?.banner_id, profile?.title_id].join("|");
+  const identityKey = [profile?.username, profile?.avatar_id, profile?.frame_id, profile?.banner_id, profile?.title_id, profile?.nationality].join("|");
   if (container.dataset.identityKey === identityKey) return;
   container.dataset.identityKey = identityKey;
   const avatar = cosmeticById(profile?.avatar_id || "avatar_1");
@@ -1390,21 +1404,31 @@ function renderProfileIdentity(profile, container) {
   frameImage.hidden = !frameUrl;
   container.querySelector("[data-profile-handle]").textContent = `@${profile?.username || "usuário"}`;
   container.querySelector("[data-profile-title-card]").textContent = title?.name || "Pathfinder";
+  const nationality = String(profile?.nationality || "").trim();
+  const badge = container.querySelector("[data-profile-nationality]");
+  if (badge) {
+    badge.hidden = !nationality;
+    badge.textContent = nationality;
+    badge.setAttribute("aria-label", nationality ? "Bandeira de nacionalidade" : "");
+    badge.title = "";
+  }
 }
 
 async function openProfileCustomizer() {
   if (!currentUser || !ownProfile) return;
   const editorCosmetics = profileCosmetics.length ? profileCosmetics : DEFAULT_PROFILE_COSMETICS;
-  const draft = { username: ownProfile.username, description: ownProfile.description || "", show_collection_status: Boolean(ownProfile.show_collection_status), collection_status: ownProfile.collection_status || "updated", avatar_id: ownProfile.avatar_id || "avatar_1", frame_id: ownProfile.frame_id || null, banner_id: ownProfile.banner_id || "banner_1", title_id: ownProfile.title_id || "title_pathfinder" };
-  const modal = modalShell(`<section class="account-modal account-customizer-modal"><button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button><h2>Personalizar perfil</h2><div class="account-customizer-preview" data-customizer-preview><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><strong data-profile-handle></strong><span data-profile-title-card></span></div><div class="account-profile-copy-editor"><label>Nickname<input data-profile-nickname maxlength="24" pattern="[A-Za-z0-9_]{3,24}" value="${ownProfile.username}"></label><label>Descrição para a Troca Global<textarea data-profile-description maxlength="160" placeholder="Ex.: Procuro Umbrais e variantes costeiras."></textarea></label><label class="account-collection-status-toggle"><input type="checkbox" data-show-collection-status> Destacar o estado da minha lista no perfil</label><label>Estado da lista<select data-collection-status><option value="updated">Lista atualizada</option><option value="outdated">Lista desatualizada</option></select></label></div><div class="account-customizer-tabs" data-customizer-tabs></div><div class="account-customizer-items" data-customizer-items></div><div class="account-modal-actions"><button type="button" data-save>Salvar alterações</button><button type="button" data-reset>Restaurar padrão</button><button type="button" data-account-close>Cancelar</button></div></section>`);
+  const draft = { username: ownProfile.username, description: ownProfile.description || "", show_collection_status: Boolean(ownProfile.show_collection_status), collection_status: ownProfile.collection_status || "updated", nationality: ownProfile.nationality || null, avatar_id: ownProfile.avatar_id || "avatar_1", frame_id: ownProfile.frame_id || null, banner_id: ownProfile.banner_id || "banner_1", title_id: ownProfile.title_id || "title_pathfinder" };
+  const modal = modalShell(`<section class="account-modal account-customizer-modal"><button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button><h2>Personalizar perfil</h2><div class="account-customizer-preview" data-customizer-preview><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><strong data-profile-handle></strong><span class="account-profile-nationality" data-profile-nationality></span><span data-profile-title-card></span></div><div class="account-profile-copy-editor"><label>Nickname<input data-profile-nickname maxlength="24" pattern="[A-Za-z0-9_]{3,24}" value="${ownProfile.username}"></label><label>Descrição para a Troca Global<textarea data-profile-description maxlength="160" placeholder="Ex.: Procuro Umbrais e variantes costeiras."></textarea></label><label>Bandeira (emoji)<input data-profile-nationality-input list="profile-nationality-options" maxlength="12" placeholder="🇧🇷"></label><datalist id="profile-nationality-options"><option value="🇧🇷">Brasil</option><option value="🇺🇸">Estados Unidos</option></datalist><label class="account-collection-status-toggle"><input type="checkbox" data-show-collection-status> Destacar o estado da minha lista no perfil</label><label>Estado da lista<select data-collection-status><option value="updated">Lista atualizada</option><option value="outdated">Lista desatualizada</option></select></label></div><div class="account-customizer-tabs" data-customizer-tabs></div><div class="account-customizer-items" data-customizer-items></div><div class="account-modal-actions"><button type="button" data-save>Salvar alterações</button><button type="button" data-reset>Restaurar padrão</button><button type="button" data-account-close>Cancelar</button></div></section>`);
   const preview = modal.querySelector("[data-customizer-preview]");
   const tabs = modal.querySelector("[data-customizer-tabs]");
   const items = modal.querySelector("[data-customizer-items]");
   const nicknameInput = modal.querySelector("[data-profile-nickname]");
   const descriptionInput = modal.querySelector("[data-profile-description]");
+  const nationalityInput = modal.querySelector("[data-profile-nationality-input]");
   const showCollectionStatusInput = modal.querySelector("[data-show-collection-status]");
   const collectionStatusInput = modal.querySelector("[data-collection-status]");
   descriptionInput.value = draft.description;
+  nationalityInput.value = draft.nationality || "";
   showCollectionStatusInput.checked = draft.show_collection_status;
   collectionStatusInput.value = draft.collection_status;
   let category = "avatar";
@@ -1414,8 +1438,12 @@ async function openProfileCustomizer() {
     for (const key of ["avatar", "frame", "banner", "title"]) { const button=document.createElement("button"); button.textContent=({avatar:"Avatares",frame:"Molduras",banner:"Banners",title:"Títulos"})[key]; button.classList.toggle("is-active",key===category); button.onclick=()=>{category=key;draw();}; tabs.append(button); }
     for (const item of editorCosmetics.filter(item=>item.category===category)) { const button=document.createElement("button"); button.className="account-cosmetic-item"; button.classList.toggle("is-selected",draft[`${category}_id`]===item.id); const image=cosmeticUrl(item); button.innerHTML=`${image ? `<img src="${image}" alt="">` : ""}<span>${item.name}</span>`; button.onclick=()=>{draft[`${category}_id`]=item.id;draw();}; items.append(button); }
   };
-  modal.querySelector("[data-save]").onclick=async()=>{ draft.username=nicknameInput.value.trim().toLowerCase(); draft.description=descriptionInput.value.trim(); draft.show_collection_status=showCollectionStatusInput.checked; draft.collection_status=collectionStatusInput.value; if(!/^[a-zA-Z0-9_]{3,24}$/.test(draft.username)){showToast("Use de 3 a 24 letras, números ou _ no nickname.",true);return;} try { await restRequest(`profiles?id=eq.${encodeURIComponent(currentUser.id)}`,{method:"PATCH",body:draft,prefer:"return=minimal"}); Object.assign(ownProfile,draft); if(viewingProfile?.id===currentUser.id) Object.assign(viewingProfile,draft); closeModal(modal); mountProfilePanel(); showToast("Perfil personalizado."); } catch (error) { showToast(error.message || "Não foi possível salvar o perfil.", true); } };
-  modal.querySelector("[data-reset]").onclick=()=>{for(const key of ["avatar_id","frame_id","banner_id","title_id"])draft[key]=null;draw();}; draw();
+  nationalityInput.addEventListener("change", () => {
+    draft.nationality = nationalityInput.value.trim() || null;
+    draw();
+  });
+  modal.querySelector("[data-save]").onclick=async()=>{ draft.username=nicknameInput.value.trim().toLowerCase(); draft.description=descriptionInput.value.trim(); draft.nationality=nationalityInput.value.trim() || null; draft.show_collection_status=showCollectionStatusInput.checked; draft.collection_status=collectionStatusInput.value; if(!/^[a-zA-Z0-9_]{3,24}$/.test(draft.username)){showToast("Use de 3 a 24 letras, números ou _ no nickname.",true);return;} try { await restRequest(`profiles?id=eq.${encodeURIComponent(currentUser.id)}`,{method:"PATCH",body:draft,prefer:"return=minimal"}); Object.assign(ownProfile,draft); if(viewingProfile?.id===currentUser.id) Object.assign(viewingProfile,draft); closeModal(modal); mountProfilePanel(); showToast("Perfil personalizado."); } catch (error) { showToast(error.message || "Não foi possível salvar o perfil.", true); } };
+  modal.querySelector("[data-reset]").onclick=()=>{for(const key of ["avatar_id","frame_id","banner_id","title_id"])draft[key]=null;nationalityInput.value="";draft.nationality=null;draw();}; draw();
 }
 
 function mountProfilePanel() {
@@ -1424,7 +1452,7 @@ function mountProfilePanel() {
     profilePanel = document.createElement("section");
     profilePanel.className = "account-profile-panel";
     profilePanel.innerHTML = `
-      <div class="account-profile-identity" data-profile-identity><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><div class="account-profile-copy"><h2 data-profile-title>Perfil público</h2><span data-profile-handle></span><strong data-profile-title-card></strong></div></div>
+      <div class="account-profile-identity" data-profile-identity><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><div class="account-profile-copy"><h2 data-profile-title>Perfil público</h2><span data-profile-handle></span><span class="account-profile-nationality" data-profile-nationality></span><strong data-profile-title-card></strong></div></div>
       <div class="account-collection-status" data-collection-status hidden></div>
       <p data-profile-status aria-live="polite"></p>
       <label><input type="checkbox" data-only-owned> Mostrar apenas os Aniimos que tenho</label>
