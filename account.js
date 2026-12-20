@@ -1266,6 +1266,11 @@ function copiesForCard(card, rows) {
   });
 }
 
+function copiesForCardMode(card, rows, mode = backgroundMode(card)) {
+  return copiesForCard(card, rows)
+    .filter(row => row.background_mode === mode);
+}
+
 function equivalentAniimoPaths(path) {
   const equivalents = new Set([path]);
   const match = path.match(/^\/item\/(\d+)\/([^/]+)\/(\d+)$/);
@@ -1348,8 +1353,7 @@ function renderProfileCards(grid, cards) {
         target.classList.add("account-profile-clone");
         clearCardControls(target);
       }
-      const ownedCopies = copiesForCard(target, viewingRows)
-        .filter(row => row.background_mode === mode);
+      const ownedCopies = copiesForCardMode(target, viewingRows, mode);
       const owned = ownedCopies.length > 0;
       target.hidden = isHiddenAniimoCard(target) ||
         (onlyOwned && !owned) ||
@@ -2389,7 +2393,10 @@ async function removeCopy(anchor) {
     return;
   }
   const { path, mode, name } = identityFor(anchor);
-  const copy = ownRows.find(row => row.aniimo_path === path && row.background_mode === mode);
+  // O cartão pode representar uma forma equivalente a uma cópia já salva
+  // (por exemplo, uma variante/região com caminho diferente). A mesma regra é
+  // usada para mostrar o botão de remover e para localizar a cópia aqui.
+  const copy = copiesForCardMode(anchor, ownRows, mode)[0];
   if (!copy) {
     showToast("Não foi possível encontrar uma cópia para remover.", true);
     return;
@@ -2438,7 +2445,11 @@ function bindCardActions() {
       event.stopImmediatePropagation();
       const card = copiesButton.closest(".aniimo-item-container");
       const { path, mode } = identityFor(card);
-      openCopyManager(`${path}|${mode}`);
+      openCopyManager(`${path}|${mode}`, copiesForCardMode(
+        card,
+        profileMode ? viewingRows : ownRows,
+        mode
+      ));
     }
   }, true);
 }
@@ -2480,8 +2491,9 @@ function drawChart(svg, values) {
   });
 }
 
-function openCopyManager(key) {
-  const rows = (profileMode ? viewingRows : ownRows).filter(row => row.aniimo_key === key);
+function openCopyManager(key, matchingRows = null) {
+  const rows = matchingRows || (profileMode ? viewingRows : ownRows)
+    .filter(row => row.aniimo_key === key);
   if (!rows.length) return;
   const editable = Boolean(currentUser && viewingProfile?.id === currentUser.id) || !profileMode;
   const modal = modalShell(`
