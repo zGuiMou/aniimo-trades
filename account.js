@@ -743,7 +743,7 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
       <h2 id="account-umbral-trade-title">${mode === "duplicates" ? "Repetidos Global" : "Únicos Global"}</h2>
       <p>${mode === "duplicates"
         ? "Umbrais repetidos de outros usuários que ainda não estão na sua coleção."
-        : "Umbrais com uma única cópia em todas as coleções e de Aniimos que você ainda não possui em nenhuma forma."}</p>
+        : "Umbrais com uma única cópia na coleção de outra pessoa e que ainda não estão na sua coleção."}</p>
       <p class="account-modal-message" data-umbral-trade-message aria-live="polite">Procurando Umbrais…</p>
       <div class="account-umbral-trade-results" data-umbral-trade-results></div>
     </section>
@@ -758,25 +758,7 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
   try {
     const profileById = new Map(profiles.map(profile => [profile.id, profile]));
     const mySpecies = new Set(umbralCollectionGroups(ownRows).keys());
-    // Em Únicos Global, uma sugestão deve sumir se a pessoa já possui
-    // qualquer forma daquele Aniimo. Repetidos continuam comparando a forma
-    // exata, para permitir a troca de uma variante que ainda está faltando.
-    const myAniimoFamilies = new Set(
-      ownRows
-        .filter(row => row.background_mode === "umbrais" && !isHiddenAniimoName(row.display_name))
-        .map(aniimoFamilyKey)
-        .filter(Boolean)
-    );
     const duplicatesByUser = await loadUmbralDuplicatesByUser();
-    const globalCountBySpecies = new Map();
-    for (const groups of duplicatesByUser.values()) {
-      for (const group of groups.values()) {
-        globalCountBySpecies.set(
-          group.key,
-          (globalCountBySpecies.get(group.key) || 0) + group.count
-        );
-      }
-    }
     const offersBySpecies = new Map();
     for (const [userId, groups] of duplicatesByUser) {
       if (userId === currentUser.id) continue;
@@ -785,11 +767,8 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
       for (const group of groups.values()) {
         const isEligible = mode === "duplicates"
           ? group.count >= 2
-          : globalCountBySpecies.get(group.key) === 1;
-        const alreadyOwned = mode === "duplicates"
-          ? mySpecies.has(group.key)
-          : myAniimoFamilies.has(aniimoFamilyKey(group));
-        if (!isEligible || alreadyOwned) continue;
+          : group.count === 1;
+        if (!isEligible || mySpecies.has(group.key)) continue;
         const offer = offersBySpecies.get(group.key) || { group, owners: [] };
         offer.owners.push({ profile, count: group.count });
         offersBySpecies.set(group.key, offer);
@@ -800,18 +779,24 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
       first.group.name.localeCompare(second.group.name, "pt-BR")
     );
     message.textContent = offers.length
-      ? `${offers.length} Umbrais disponíveis para troca.`
+      ? mode === "duplicates"
+        ? `${offers.length} Umbrais disponíveis para troca.`
+        : `${offers.length} Umbrais únicos que faltam na sua coleção.`
       : mode === "duplicates"
         ? "Nenhum Umbral repetido disponível que esteja faltando na sua coleção."
-        : "Nenhum Umbral com cópia única global está faltando na sua coleção.";
+        : "Nenhum Umbral único de outros usuários está faltando na sua coleção.";
     for (const offer of offers) {
       const result = document.createElement("article");
       result.className = "account-umbral-trade-result";
-      result.append(tradeCard(offer.group, "Disponível", tradeDetails(offer.group)));
+      result.append(tradeCard(
+        offer.group,
+        mode === "duplicates" ? "Disponível" : "Único",
+        tradeDetails(offer.group)
+      ));
       const owners = document.createElement("div");
       owners.className = "account-umbral-trade-owners";
       const title = document.createElement("strong");
-      title.textContent = offer.owners.length === 1 ? "Disponível com" : "Disponível com";
+      title.textContent = "Disponível com";
       owners.append(title);
       for (const owner of offer.owners.sort((first, second) => first.profile.username.localeCompare(second.profile.username, "pt-BR"))) {
         const button = document.createElement("button");
