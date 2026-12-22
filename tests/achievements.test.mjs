@@ -62,4 +62,10 @@ assert.equal(globalProgress.collectionCurrent, 214);
 assert.equal(globalProgress.catalogTotal, 268);
 assert.equal(Math.round(globalProgress.collectionPercent), 80);
 
+const holyOnly = calculateAchievementModel({
+  catalog: [{ key: "holy-1", speciesId: "holy", formKey: "basic-form", elements: [{ key: "holy", name: "Sagrado" }] }],
+  ownedKeys: new Set(["holy-1"])
+});
+assert.equal(holyOnly.achievements.some(item => item.category === "elements"), false, "holy achievements are omitted");
+
 console.log("Achievement model tests passed.");

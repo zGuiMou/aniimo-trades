@@ -624,6 +624,7 @@
 .account-achievements-overview strong { color:#3c315c; font-size:13px; }
 .account-achievements-overview span { color:#686378; font-size:11px; }
 .account-achievements-tabs,.account-achievements-filters { display:flex; flex-wrap:wrap; gap:7px; margin:12px 0; }
+.account-achievements-filters { display:none; }
 .account-achievements-tabs button,.account-achievements-filters button { color:#fff!important; border:1px solid transparent; box-shadow:inset 0 -2px #0002; }
 .account-achievements-tabs button[data-value="collection"] { background:#2e8b57!important; }
 .account-achievements-tabs button[data-value="elements"] { background:#d36a31!important; }

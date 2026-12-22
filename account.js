@@ -28,6 +28,12 @@ const ATTRIBUTE_SPRITE_INDEX = Object.freeze({
   grass: 0, fire: 1, electric: 2, rock: 3, wind: 4,
   water: 5, holy: 6, dark: 7, ice: 8
 });
+const ELEMENT_ACHIEVEMENT_EXCLUSIONS = Object.freeze({
+  electric: new Set(["gingo", "dancauro", "fulminte", "caudarraio"]),
+  ice: new Set(["gelidasa", "trompemorsa"]),
+  wind: new Set(["caudarraio", "hipnito"]),
+  fire: new Set(["batiguejo|coraldune-form"])
+});
 
 function countryCode(value) {
   const code = String(value || "").trim().toLowerCase();
@@ -1755,6 +1761,21 @@ function achievementElement(value) {
   };
 }
 
+function isElementAchievementExcluded(element, name, morphology) {
+  const excluded = ELEMENT_ACHIEVEMENT_EXCLUSIONS[element.key];
+  if (!excluded) return false;
+  const normalizedName = normalizedCardName(name);
+  const form = String(morphology || "Basic Form").trim().toLowerCase().replace(/\s+/g, "-");
+  return excluded.has(normalizedName) || excluded.has(`${normalizedName}|${form}`);
+}
+
+function achievementElements(attributes, name, morphology) {
+  return [...new Map((attributes || []).map(attribute => {
+    const item = achievementElement(attribute);
+    return [item.key, item];
+  })).values()].filter(element => !isElementAchievementExcluded(element, name, morphology));
+}
+
 function achievementCatalog() {
   if (achievementCatalogCache) return achievementCatalogCache;
   const entries = new Map();
@@ -1776,10 +1797,7 @@ function achievementCatalog() {
       speciesName: String(details.name || variant.name || "Aniimo").trim(),
       formKey: String(variant.morphology || "Basic Form").trim().toLowerCase().replace(/\s+/g, "-"),
       formName: variantLabelPt(String(variant.morphology || "Basic Form").trim()),
-      elements: [...new Map((details.attributes || []).map(attribute => {
-        const item = achievementElement(attribute);
-        return [item.key, item];
-      })).values()]
+      elements: achievementElements(details.attributes, variant.name, variant.morphology)
     });
   }
   if (entries.size) {
@@ -1808,10 +1826,7 @@ function achievementCatalog() {
       speciesName: String(details.name || name).trim(),
       formKey: morphology.toLowerCase().replace(/\s+/g, "-"),
       formName: variantLabelPt(morphology),
-      elements: [...new Map((details.attributes || []).map(attribute => {
-        const item = achievementElement(attribute);
-        return [item.key, item];
-      })).values()]
+      elements: achievementElements(details.attributes, name, morphology)
     });
   }
   achievementCatalogCache = [...entries.values()];

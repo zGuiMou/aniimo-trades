@@ -110,7 +110,7 @@ export function calculateAchievementModel({ catalog = [], ownedKeys = new Set(),
     }
   }
   for (const element of [...elements.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))) {
-    if (!element.entries.length) continue;
+    if (!element.entries.length || element.key === "holy") continue;
     const current = element.entries.filter(entry => owned.has(entry.key)).length;
     for (const [threshold, tier] of [[50, "bronze"], [70, "silver"], [100, "gold"]]) {
       const id = `element_${slug(element.key)}_${threshold}`;
