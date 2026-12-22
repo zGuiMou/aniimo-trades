@@ -1,4 +1,7 @@
 alter table public.profiles
+  add column if not exists nationality text;
+
+alter table public.profiles
   add column if not exists country_code text default null;
 
 update public.profiles
@@ -14,3 +17,5 @@ alter table public.profiles
 alter table public.profiles
   add constraint profiles_country_code_check
     check (country_code is null or country_code ~ '^[a-z]{2}$');
+
+notify pgrst, 'reload schema';
