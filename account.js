@@ -1706,10 +1706,6 @@ function umbralsProgress(rows) {
   return { current, total, percent: total ? Math.round(current / total * 100) : 0 };
 }
 
-function achievementPathKey(path) {
-  return canonicalMirroredAniimoPath(path);
-}
-
 function achievementElement(value) {
   const source = value && typeof value === "object"
     ? (value.key || value.code || value.slug || value.name || value.id)
@@ -1731,7 +1727,8 @@ function achievementCatalog() {
     if (isNonUmbralsCard(card) || isHiddenAniimoCard(card)) continue;
     const path = canonicalPath(card);
     if (!path || /\/prismana-/i.test(path)) continue;
-    const key = achievementPathKey(path);
+    // Rotas espelhadas continuam sendo entradas distintas na coleção, como no progresso do perfil.
+    const key = normalizeAniimoPath(path);
     if (entries.has(key)) continue;
     const name = cardDisplayName(card) || card.querySelector(".text-center span")?.textContent?.trim() || "Aniimo";
     const details = tradeDetails({ path, name }) || {};
@@ -1761,7 +1758,7 @@ function achievementCatalog() {
 function achievementOwnedKeys(rows = []) {
   return new Set(rows
     .filter(row => row.background_mode === "umbrais" && !isHiddenAniimoName(row.display_name) && !/\/prismana-/i.test(row.aniimo_path))
-    .map(row => achievementPathKey(row.aniimo_path))
+    .map(row => normalizeAniimoPath(row.aniimo_path))
     .filter(Boolean));
 }
 
