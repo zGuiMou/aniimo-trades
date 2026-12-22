@@ -619,6 +619,17 @@ function renderAchievementCard(item) {
 function renderAchievementSummary(container, profile, rows) {
   if (!container || !profile) return;
   const model = achievementModelFor(profile.id, rows);
+  const renderKey = [
+    profile.id,
+    model.collectionCurrent,
+    model.catalogTotal,
+    model.rank.level,
+    model.unlocked.length,
+    model.achievements.length,
+    model.completionPercent
+  ].join("|");
+  if (container.dataset.achievementRenderKey === renderKey) return;
+  container.dataset.achievementRenderKey = renderKey;
   container.replaceChildren(createRankBadge(model.rank));
   const collection = document.createElement("span");
   collection.textContent = model.collectionPercentDisplay + "% Umbral";
@@ -2757,8 +2768,23 @@ async function enableVariantsForProfile() {
   configureAniimoFilters();
   const button = document.querySelector(".aniimo-options-variants-all");
   const grid = await waitForGrid();
-  if (!button) return;
+  try {
+    await loadVariantImageCatalog();
+  } catch (error) {
+    console.warn("Catálogo complementar de variantes indisponível.", error);
+  }
+  const includeCatalogVariants = () => {
+    ensureVariantCards(grid);
+    umbralsCatalogCache = null;
+    achievementCatalogCache = null;
+  };
+  if (!button) {
+    includeCatalogVariants();
+    cacheUmbralsCatalogPaths();
+    return;
+  }
   if (button.classList.contains("is-selected")) {
+    includeCatalogVariants();
     cacheUmbralsCatalogPaths();
     return;
   }
@@ -2769,6 +2795,7 @@ async function enableVariantsForProfile() {
     const cardCount = grid.querySelectorAll(":scope > a.aniimo-item-container").length;
     if (variantsSelected && cardCount > 130) {
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      includeCatalogVariants();
       cacheUmbralsCatalogPaths();
       return;
     }
