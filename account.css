@@ -640,7 +640,7 @@
 .account-achievement-card-header { display:grid; grid-template-columns:42px minmax(0, 1fr) auto; align-items:start; gap:9px; }
 .account-achievement-card-header > img,.account-achievement-medal { width:40px; height:40px; border-radius:9px; object-fit:cover; }
 .account-achievement-medal { display:grid; place-items:center; color:#fff; font-size:11px; font-weight:900; }
-.account-achievement-element-icon { display:grid; width:40px; height:40px; place-items:center; overflow:hidden; border-radius:9px; background:#f2f0f7; }
+.account-achievement-element-icon { display:grid; width:40px; height:40px; place-items:center; overflow:hidden; border-radius:50%; background:var(--account-attribute-color); }
 .account-achievement-element-icon::before { width:28px; height:28px; background-image:url("_external/kg-web-cdn.akamaized.net/master/worldx/wiki-frontend/images/sprite/attributes.png"); background-position:0 calc(var(--account-attribute-index) * -28px); background-repeat:no-repeat; background-size:28px auto; content:""; }
 .account-achievement-medal.is-bronze { background:#af7043; }.account-achievement-medal.is-silver { background:#8190a0; }.account-achievement-medal.is-gold { background:#bd8a13; }
 .account-achievement-card h3 { margin:0; color:#373147; font-size:14px; }.account-achievement-card p { margin:3px 0 0; color:#706a80; font-size:11px; }

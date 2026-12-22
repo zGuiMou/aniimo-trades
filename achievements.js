@@ -124,6 +124,7 @@ export function calculateAchievementModel({ catalog = [], ownedKeys = new Set(),
       }));
       achievements[achievements.length - 1].elementKey = element.key;
       achievements[achievements.length - 1].elementName = element.name;
+      achievements[achievements.length - 1].elementColor = element.color;
     }
   }
 

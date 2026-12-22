@@ -556,9 +556,9 @@ function showAchievementNotice(title, detail = "") {
 }
 
 function achievementProgressText(item) {
-  const current = Number.isInteger(item.current) ? item.current : Math.floor(item.current * 100) / 100;
-  const total = Number.isInteger(item.total) ? item.total : Math.ceil(item.total * 100) / 100;
-  return current + "/" + total + " · " + (Math.floor(item.progress * 100) / 100) + "%";
+  const current = Math.floor(Number(item.current) || 0);
+  const total = Math.ceil(Number(item.total) || 0);
+  return current + "/" + total + " · " + Math.round(item.progress) + "%";
 }
 
 function renderAchievementCard(item) {
@@ -570,6 +570,7 @@ function renderAchievementCard(item) {
     const icon = document.createElement("span");
     icon.className = "account-achievement-element-icon";
     icon.style.setProperty("--account-attribute-index", String(ATTRIBUTE_SPRITE_INDEX[item.elementKey]));
+    icon.style.setProperty("--account-attribute-color", item.elementColor || "#6e45b8");
     icon.title = item.elementName || "Elemento";
     icon.setAttribute("aria-label", icon.title);
     header.append(icon);
@@ -607,7 +608,7 @@ function renderAchievementCard(item) {
     date.textContent = "Desbloqueada em " + new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(item.unlockedAt)) + (item.achievedBefore ? " · requisito atingido anteriormente" : "");
     card.append(date);
   }
-  if (item.details?.length) {
+  if (item.details?.length && item.category !== "elements") {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
     summary.textContent = item.details.length + " variante" + (item.details.length === 1 ? "" : "s") + " restante" + (item.details.length === 1 ? "" : "s");
@@ -1514,7 +1515,11 @@ function isCollectionExcludedName(value) {
 function achievementCatalogKey(path) {
   const match = normalizeAniimoPath(path).match(/^\/item\/(\d+)(?:\/([^/?#]+))?(?:\/(\d+))?$/i);
   if (!match) return "";
-  const entry = String(Number(match[1])).padStart(3, "0");
+  let entryNumber = Number(match[1]);
+  // The first 43 Island routes are legacy mirrors of 083–125.  Normalize
+  // them before matching the Home catalog so valid owned Umbrais are kept.
+  if (match[3] === "300301" && entryNumber >= 1 && entryNumber <= 43) entryNumber += 82;
+  const entry = String(entryNumber).padStart(3, "0");
   const route = String(match[2] || "basic-form").toLowerCase();
   const region = match[3] ? `/${match[3]}` : "";
   return `/item/${entry}/${route}${region}`;
