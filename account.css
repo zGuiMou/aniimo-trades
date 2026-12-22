@@ -198,7 +198,7 @@
   font-size: 20px;
 }
 
-.account-profile-identity { position:relative; flex:1 1 100%; min-height:180px; overflow:hidden; border-radius:10px; background:#29233f; color:#fff; }
+.account-profile-identity { position:relative; flex:1 1 100%; min-height:220px; overflow:hidden; border-radius:10px; background:#29233f; color:#fff; }
 .account-profile-identity [data-profile-banner], .account-customizer-preview [data-profile-banner] { position:absolute; inset:0 0 auto; height:120px; background:#433466 center/cover; }
 .account-profile-avatar { position:absolute; z-index:1; top:72px; left:20px; width:100px; height:100px; border-radius:50%; overflow:hidden; background:#433466; }
 .account-profile-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
@@ -207,6 +207,7 @@
 .account-profile-copy span { font-size:12px; opacity:.8; }
 .account-profile-copy h2,.account-profile-copy strong { grid-column:1 / -1; }
 .account-profile-copy [data-profile-handle] { grid-column:1; }
+.account-profile-copy [data-profile-player-id] { grid-column:1 / -1; color:#f2d8ff; font-size:12px; }
 .account-profile-copy strong { color:#f2d8ff; font-size:13px; }
 .account-profile-nationality { display:inline-flex; align-items:center; justify-content:center; width:22px; height:17px; border:1px solid #ffffffa8; border-radius:4px; background:#ffffff20; font-size:14px!important; line-height:1; opacity:1!important; }
 .account-profile-nationality[hidden] { display:none; }
@@ -224,6 +225,7 @@
 .account-customizer-preview { position:relative; height:190px; overflow:hidden; border-radius:10px; background:#29233f; color:#fff; margin-bottom:14px; }
 .account-customizer-preview > strong { position:absolute; left:138px; top:132px; }.account-customizer-preview > span { position:absolute; left:138px; top:156px; color:#f2d8ff; }
 .account-customizer-preview > .account-profile-nationality { left:210px; top:131px; color:initial; }
+.account-customizer-preview > [data-profile-player-id] { top:174px; font-size:12px; }
 .account-customizer-tabs,.account-customizer-items { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }.account-customizer-tabs .is-active,.account-cosmetic-item.is-selected { outline:3px solid #b778ff; }
 .account-cosmetic-item { display:grid; width:130px; min-height:84px; gap:4px; padding:5px!important; color:#343348!important; background:#eee!important; }.account-cosmetic-item img { width:100%; height:54px; object-fit:cover; }.account-cosmetic-item span { font-size:11px; }
 .account-profile-copy-editor { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:12px 0; }.account-profile-copy-editor label { display:grid; gap:5px; font-size:12px; font-weight:700; }.account-profile-copy-editor input,.account-profile-copy-editor textarea,.account-profile-copy-editor select { box-sizing:border-box; width:100%; border:1px solid #c9c8d1; border-radius:7px; padding:9px; font:inherit; font-weight:400; }.account-profile-copy-editor textarea { min-height:70px; resize:vertical; }.account-profile-copy-editor .account-collection-status-toggle { grid-template-columns:auto 1fr; align-items:center; gap:8px; font-weight:400; }.account-profile-copy-editor .account-collection-status-toggle input { width:18px; height:18px; padding:0; }
@@ -501,6 +503,24 @@
 .account-ranking-progress {
   display: grid;
   gap: 4px;
+  color: #5d5b72;
+  font-size: 11px;
+}
+
+.account-ranking-identity {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.account-ranking-identity strong,
+.account-ranking-player-id {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-ranking-player-id {
   color: #5d5b72;
   font-size: 11px;
 }

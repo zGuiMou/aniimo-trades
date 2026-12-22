@@ -336,8 +336,14 @@ async function authUser(retried = false) {
   return data;
 }
 
+function escapeIlikePattern(value) {
+  return String(value).replace(/([\\%_])/g, "\\$1");
+}
+
 function profileQuery(field, value) {
-  const params = new URLSearchParams({ select: "id,username,description,collection_updated_at,show_collection_status,collection_status,avatar_id,frame_id,banner_id,title_id,country_code,is_admin", [field]: `eq.${value}`, limit: "1" });
+  const operator = field === "username" ? "ilike" : "eq";
+  const filterValue = field === "username" ? escapeIlikePattern(value) : value;
+  const params = new URLSearchParams({ select: "id,username,player_id,description,collection_updated_at,show_collection_status,collection_status,avatar_id,frame_id,banner_id,title_id,country_code,is_admin", [field]: `${operator}.${filterValue}`, limit: "1" });
   return `profiles?${params}`;
 }
 
@@ -352,11 +358,13 @@ async function findProfileById(id) {
 }
 
 async function findProfileByUsername(username) {
+  const handle = username.trim();
+  if (!/^[a-zA-Z0-9_]{3,24}$/.test(handle)) return null;
   let rows;
   try {
-    rows = await restRequest(profileQuery("username", username.toLowerCase()));
+    rows = await restRequest(profileQuery("username", handle));
   } catch (error) {
-    rows = await restRequest(`profiles?select=id,username,collection_updated_at&username=eq.${encodeURIComponent(username.toLowerCase())}&limit=1`);
+    rows = await restRequest(`profiles?select=id,username,collection_updated_at&username=ilike.${encodeURIComponent(escapeIlikePattern(handle))}&limit=1`);
   }
   return rows?.[0] || null;
 }
@@ -364,11 +372,13 @@ async function findProfileByUsername(username) {
 async function loadProfiles() {
   const profiles = [];
   const pageSize = 1000;
+  let includePlayerId = true;
   let includeDescription = true;
   let includeCountry = true;
   for (let offset = 0; ; offset += pageSize) {
     const select = [
       "id,username",
+      includePlayerId && "player_id",
       includeDescription && "description",
       "created_at,collection_updated_at,show_collection_status,collection_status,avatar_id,frame_id,banner_id,title_id",
       includeCountry && "country_code",
@@ -384,7 +394,8 @@ async function loadProfiles() {
     try {
       page = await restRequest(`profiles?${params}`);
     } catch (error) {
-      if (includeDescription) includeDescription = false;
+      if (includePlayerId) includePlayerId = false;
+      else if (includeDescription) includeDescription = false;
       else if (includeCountry) includeCountry = false;
       else throw error;
       offset -= pageSize;
@@ -618,7 +629,7 @@ function openRanking() {
     const avatarCosmetic = cosmeticById(profile.avatar_id || "avatar_1");
     const avatarUrl = cosmeticUrl(avatarCosmetic);
     if (avatarUrl) avatar.src = avatarUrl;
-    avatar.alt = `Foto de perfil de @${profile.username}`;
+    avatar.alt = `Foto de perfil de ${profile.username}`;
     const frame = document.createElement("img");
     frame.className = "account-ranking-avatar-frame";
     const frameUrl = cosmeticUrl(cosmeticById(profile.frame_id));
@@ -633,10 +644,19 @@ function openRanking() {
       entry.classList.add("has-profile-banner");
     }
 
+    const identity = document.createElement("span");
+    identity.className = "account-ranking-identity";
     const name = document.createElement("strong");
     name.textContent = profile.username;
     const countryBadge = createCountryBadge(profile.country_code);
     if (countryBadge) name.append(" ", countryBadge);
+    identity.append(name);
+    if (profile.player_id?.trim()) {
+      const playerId = document.createElement("span");
+      playerId.className = "account-ranking-player-id";
+      playerId.textContent = `ID: ${profile.player_id.trim()}`;
+      identity.append(playerId);
+    }
     const description = document.createElement("span");
     description.className = "account-ranking-description";
     description.textContent = profile.description?.trim() || "Sem descrição.";
@@ -672,12 +692,12 @@ function openRanking() {
       tradeButton.addEventListener("click", () => openUmbralTradeComparison(profile, modal, section));
       actions.append(tradeButton);
     }
-    entry.append(rank, avatarWrap, name, progress, profileButton, description, actions);
+    entry.append(rank, avatarWrap, identity, progress, profileButton, description, actions);
     return entry;
   };
   const render = () => {
     const term = search.value.trim().toLowerCase();
-    const matches = profiles.filter(profile => profile.username.includes(term));
+    const matches = profiles.filter(profile => profile.username.toLowerCase().includes(term));
     list.replaceChildren();
     podium.replaceChildren();
     if (!matches.length) {
@@ -803,7 +823,7 @@ async function openUmbralTradeFinder(profiles, rankingModal, mode = "duplicates"
         button.type = "button";
         const badge = createCountryBadge(owner.profile.country_code);
         if (badge) button.append(badge, " ");
-        button.append(`@${owner.profile.username} (${owner.count} cópias)`);
+        button.append(`${owner.profile.username} (${owner.count} cópias)`);
         button.addEventListener("click", () => {
           closeModal(modal);
           navigateToProfile(owner.profile.username);
@@ -846,7 +866,7 @@ async function openUmbralTradeComparison(profile, rankingModal, initialSection =
     <section class="account-modal account-umbral-comparison-modal" role="dialog" aria-modal="true" aria-labelledby="account-umbral-comparison-title">
       <button class="account-modal-back" type="button" data-umbral-comparison-back aria-label="Voltar para Troca Global">←</button>
       <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>
-      <h2 id="account-umbral-comparison-title">Troca de Umbrais com @${profile.username}</h2>
+      <h2 id="account-umbral-comparison-title">Troca de Umbrais com ${profile.username}</h2>
       <p>Compare repetidos para troca e Aniimos únicos que somente uma das coleções possui.</p>
       <p class="account-modal-message" data-umbral-comparison-message aria-live="polite">Carregando coleções…</p>
       <div class="account-umbral-comparison-tabs" role="tablist" aria-label="Tipo de comparação">
@@ -929,7 +949,7 @@ async function openUmbralTradeComparison(profile, rankingModal, initialSection =
       "Cópias repetidas que a outra pessoa ainda não possui.",
       [
         { title: "Seus repetidos", owner: ownProfile, groups: mineDuplicates },
-        { title: `Repetidos de @${profile.username}`, owner: profile, groups: theirDuplicates }
+        { title: `Repetidos de ${profile.username}`, owner: profile, groups: theirDuplicates }
       ]
     );
     appendSection(
@@ -938,7 +958,7 @@ async function openUmbralTradeComparison(profile, rankingModal, initialSection =
       "Inclui apenas Aniimos com uma única cópia que a outra pessoa ainda não tem.",
       [
         { title: "Somente você possui", owner: ownProfile, groups: mineExclusive },
-        { title: `Somente @${profile.username} possui`, owner: profile, groups: theirExclusive }
+        { title: `Somente ${profile.username} possui`, owner: profile, groups: theirExclusive }
       ]
     );
     const selectSection = key => {
@@ -1459,7 +1479,7 @@ function collectionStatusLabel(profile) {
 
 function renderProfileIdentity(profile, container) {
   if (!container) return;
-  const identityKey = [profile?.username, profile?.avatar_id, profile?.frame_id, profile?.banner_id, profile?.title_id, profile?.country_code].join("|");
+  const identityKey = [profile?.username, profile?.player_id, profile?.avatar_id, profile?.frame_id, profile?.banner_id, profile?.title_id, profile?.country_code].join("|");
   if (container.dataset.identityKey === identityKey) return;
   container.dataset.identityKey = identityKey;
   const avatar = cosmeticById(profile?.avatar_id || "avatar_1");
@@ -1478,7 +1498,13 @@ function renderProfileIdentity(profile, container) {
   if (frameUrl) frameImage.src = frameUrl;
   else frameImage.removeAttribute("src");
   frameImage.hidden = !frameUrl;
-  container.querySelector("[data-profile-handle]").textContent = `@${profile?.username || "usuário"}`;
+  container.querySelector("[data-profile-handle]").textContent = profile?.username || "usuário";
+  const playerId = container.querySelector("[data-profile-player-id]");
+  if (playerId) {
+    const value = profile?.player_id?.trim() || "";
+    playerId.hidden = !value;
+    playerId.textContent = value ? `ID: ${value}` : "";
+  }
   container.querySelector("[data-profile-title-card]").textContent = title?.name || "Pathfinder";
   const badge = container.querySelector("[data-profile-country], [data-profile-nationality]");
   const flag = createCountryBadge(profile?.country_code);
@@ -1492,16 +1518,19 @@ function renderProfileIdentity(profile, container) {
 async function openProfileCustomizer() {
   if (!currentUser || !ownProfile) return;
   const editorCosmetics = profileCosmetics.length ? profileCosmetics : DEFAULT_PROFILE_COSMETICS;
-  const draft = { username: ownProfile.username, description: ownProfile.description || "", show_collection_status: Boolean(ownProfile.show_collection_status), collection_status: ownProfile.collection_status || "updated", country_code: countryCode(ownProfile.country_code) || null, avatar_id: ownProfile.avatar_id || "avatar_1", frame_id: ownProfile.frame_id || null, banner_id: ownProfile.banner_id || "banner_1", title_id: ownProfile.title_id || "title_pathfinder" };
-  const modal = modalShell(`<section class="account-modal account-customizer-modal"><button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button><h2>Personalizar perfil</h2><div class="account-customizer-preview" data-customizer-preview><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><strong data-profile-handle></strong><span class="account-profile-nationality" data-profile-nationality></span><span data-profile-title-card></span></div><div class="account-profile-copy-editor"><label>Nickname<input data-profile-nickname maxlength="24" pattern="[A-Za-z0-9_]{3,24}" value="${ownProfile.username}"></label><label>Descrição para a Troca Global<textarea data-profile-description maxlength="160" placeholder="Ex.: Procuro Umbrais e variantes costeiras."></textarea></label><label>Bandeira<select data-profile-nationality-input><option value="">—</option><option value="🇧🇷">🇧🇷</option><option value="🇺🇸">🇺🇸</option></select></label><label class="account-collection-status-toggle"><input type="checkbox" data-show-collection-status> Destacar o estado da minha lista no perfil</label><label>Estado da lista<select data-collection-status><option value="updated">Lista atualizada</option><option value="outdated">Lista desatualizada</option></select></label></div><div class="account-customizer-tabs" data-customizer-tabs></div><div class="account-customizer-items" data-customizer-items></div><div class="account-modal-actions"><button type="button" data-save>Salvar alterações</button><button type="button" data-reset>Restaurar padrão</button><button type="button" data-account-close>Cancelar</button></div></section>`);
+  const draft = { username: ownProfile.username, player_id: ownProfile.player_id || "", description: ownProfile.description || "", show_collection_status: Boolean(ownProfile.show_collection_status), collection_status: ownProfile.collection_status || "updated", country_code: countryCode(ownProfile.country_code) || null, avatar_id: ownProfile.avatar_id || "avatar_1", frame_id: ownProfile.frame_id || null, banner_id: ownProfile.banner_id || "banner_1", title_id: ownProfile.title_id || "title_pathfinder" };
+  const modal = modalShell(`<section class="account-modal account-customizer-modal"><button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button><h2>Personalizar perfil</h2><div class="account-customizer-preview" data-customizer-preview><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><strong data-profile-handle></strong><span class="account-profile-nationality" data-profile-nationality></span><span data-profile-title-card></span><span data-profile-player-id></span></div><div class="account-profile-copy-editor"><label>Nickname (sem @)<input data-profile-nickname maxlength="24" pattern="[A-Za-z0-9_]{3,24}"></label><label>ID do jogador<input data-profile-player-id-input maxlength="64" placeholder="Ex.: 123456789"></label><label>Descrição para a Troca Global<textarea data-profile-description maxlength="160" placeholder="Ex.: Procuro Umbrais e variantes costeiras."></textarea></label><label>Bandeira<select data-profile-nationality-input><option value="">—</option><option value="🇧🇷">🇧🇷</option><option value="🇺🇸">🇺🇸</option></select></label><label class="account-collection-status-toggle"><input type="checkbox" data-show-collection-status> Destacar o estado da minha lista no perfil</label><label>Estado da lista<select data-collection-status><option value="updated">Lista atualizada</option><option value="outdated">Lista desatualizada</option></select></label></div><div class="account-customizer-tabs" data-customizer-tabs></div><div class="account-customizer-items" data-customizer-items></div><div class="account-modal-actions"><button type="button" data-save>Salvar alterações</button><button type="button" data-reset>Restaurar padrão</button><button type="button" data-account-close>Cancelar</button></div></section>`);
   const preview = modal.querySelector("[data-customizer-preview]");
   const tabs = modal.querySelector("[data-customizer-tabs]");
   const items = modal.querySelector("[data-customizer-items]");
   const nicknameInput = modal.querySelector("[data-profile-nickname]");
+  const playerIdInput = modal.querySelector("[data-profile-player-id-input]");
   const descriptionInput = modal.querySelector("[data-profile-description]");
   const legacyCountryInput = modal.querySelector("[data-profile-nationality-input]");
   const showCollectionStatusInput = modal.querySelector("[data-show-collection-status]");
   const collectionStatusInput = modal.querySelector("[data-collection-status]");
+  nicknameInput.value = draft.username;
+  playerIdInput.value = draft.player_id;
   descriptionInput.value = draft.description;
   legacyCountryInput.closest("label").remove();
   showCollectionStatusInput.checked = draft.show_collection_status;
@@ -1514,7 +1543,7 @@ async function openProfileCustomizer() {
     for (const item of editorCosmetics.filter(item=>item.category===category)) { const button=document.createElement("button"); button.className="account-cosmetic-item"; button.classList.toggle("is-selected",draft[`${category}_id`]===item.id); const image=cosmeticUrl(item); button.innerHTML=`${image ? `<img src="${image}" alt="">` : ""}<span>${item.name}</span>`; button.onclick=()=>{draft[`${category}_id`]=item.id;draw();}; items.append(button); }
   };
   const picker = mountCountryPicker(modal.querySelector(".account-profile-copy-editor"), draft.country_code, code => { draft.country_code = code; draw(); });
-  modal.querySelector("[data-save]").onclick=async()=>{ draft.username=nicknameInput.value.trim().toLowerCase(); draft.description=descriptionInput.value.trim(); draft.country_code=countryCode(draft.country_code) || null; draft.show_collection_status=showCollectionStatusInput.checked; draft.collection_status=collectionStatusInput.value; if(!/^[a-zA-Z0-9_]{3,24}$/.test(draft.username)){showToast("Use de 3 a 24 letras, números ou _ no nickname.",true);return;} try { await restRequest(`profiles?id=eq.${encodeURIComponent(currentUser.id)}`,{method:"PATCH",body:draft,prefer:"return=minimal"}); Object.assign(ownProfile,draft); if(viewingProfile?.id===currentUser.id) Object.assign(viewingProfile,draft); closeModal(modal); mountProfilePanel(); showToast("Perfil personalizado."); } catch (error) { showToast(error.message || "Não foi possível salvar o perfil.", true); } };
+  modal.querySelector("[data-save]").onclick=async()=>{ draft.username=nicknameInput.value.trim(); draft.player_id=playerIdInput.value.trim(); draft.description=descriptionInput.value.trim(); draft.country_code=countryCode(draft.country_code) || null; draft.show_collection_status=showCollectionStatusInput.checked; draft.collection_status=collectionStatusInput.value; if(!/^[a-zA-Z0-9_]{3,24}$/.test(draft.username)){showToast("Use de 3 a 24 letras, números ou _ no nickname, sem @.",true);return;} try { await restRequest(`profiles?id=eq.${encodeURIComponent(currentUser.id)}`,{method:"PATCH",body:draft,prefer:"return=minimal"}); Object.assign(ownProfile,draft); if(viewingProfile?.id===currentUser.id) Object.assign(viewingProfile,draft); closeModal(modal); mountProfilePanel(); showToast("Perfil personalizado."); } catch (error) { const message=error.message || "Não foi possível salvar o perfil."; showToast(/player_id.*schema cache|player_id.*does not exist/i.test(message) ? "Execute a migration 20261222_add_profile_player_id.sql no Supabase para salvar o ID." : /country_code.*schema cache|country_code.*does not exist/i.test(message) ? "Execute a migration 20261219_add_profile_country_code.sql no Supabase para salvar o país." : message, true); } };
   modal.querySelector("[data-reset]").onclick=()=>{for(const key of ["avatar_id","frame_id","banner_id","title_id"])draft[key]=null;draft.country_code=null;picker.clear();draw();}; draw();
 }
 
@@ -1524,7 +1553,7 @@ function mountProfilePanel() {
     profilePanel = document.createElement("section");
     profilePanel.className = "account-profile-panel";
     profilePanel.innerHTML = `
-      <div class="account-profile-identity" data-profile-identity><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><div class="account-profile-copy"><h2 data-profile-title>Perfil público</h2><span data-profile-handle></span><span class="account-profile-nationality" data-profile-nationality></span><strong data-profile-title-card></strong></div></div>
+      <div class="account-profile-identity" data-profile-identity><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><div class="account-profile-copy"><h2 data-profile-title>Perfil público</h2><span data-profile-handle></span><span class="account-profile-nationality" data-profile-nationality></span><span data-profile-player-id></span><strong data-profile-title-card></strong></div></div>
       <div class="account-collection-status" data-collection-status hidden></div>
       <p data-profile-status aria-live="polite"></p>
       <label><input type="checkbox" data-only-owned> Mostrar apenas os Aniimos que tenho</label>
@@ -1584,7 +1613,7 @@ function mountProfilePanel() {
     element.dataset.accountSourceText = text;
     if (element.textContent !== text) element.textContent = text;
   };
-  const titleText = viewingProfile ? `Coleção de @${viewingProfile.username}` : "Perfil público";
+  const titleText = viewingProfile ? `Coleção de ${viewingProfile.username}` : "Perfil público";
   const statusText = profileError || (viewingProfile
     ? `${viewingRows.length} Aniimos na coleção${currentUser?.id === viewingProfile.id ? " — este é o seu perfil" : ""}.`
     : "Carregando perfil público…");
@@ -2044,7 +2073,7 @@ function tradeCard(group, owner, info) {
   const label = document.createElement("span");
   label.className = "account-trade-card-label";
   const ownerProfile = owner && typeof owner === "object" ? owner : null;
-  const ownerText = ownerProfile ? `@${ownerProfile.username}` : owner;
+  const ownerText = ownerProfile ? ownerProfile.username : owner;
   const badge = createCountryBadge(ownerProfile?.country_code);
   if (badge) label.append(badge, " ");
   label.append(`${ownerText}: ${group.count} cópias`);
@@ -2165,7 +2194,7 @@ async function openStageMatchedDuplicateComparison() {
   const modal = modalShell(`
     <section class="account-modal account-comparison-modal" role="dialog" aria-modal="true" aria-labelledby="account-comparison-title">
       <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>
-      <h2 id="account-comparison-title">Sugestões de troca com @${viewingProfile.username}</h2>
+      <h2 id="account-comparison-title">Sugestões de troca com ${viewingProfile.username}</h2>
       <p>Cada par troca dois repetidos exclusivos: você recebe um Aniimo que ainda não tem e a outra pessoa recebe um que ainda não possui. As sugestões nunca misturam Lumin, Gamma e Nova; região, elemento e função definem a prioridade.</p>
       <p class="account-modal-message" data-trade-message></p>
       <div class="account-trade-grid" data-trade-grid></div>
