@@ -1,4 +1,5 @@
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "./supabase-config.js";
+import { calculateAchievementModel, rankForCollectionPercent } from "./achievements.js";
 
 const STORAGE_KEY = "aniimo-account-session-v1";
 const STAT_FIELDS = [
@@ -14,6 +15,15 @@ const ASSET_ROOT = "_external/kg-web-cdn.akamaized.net/master/worldx/wiki-fronte
 const COUNTRY_FLAG_CDN = "https://hatscripts.github.io/circle-flags/flags";
 const COUNTRY_CODES = Object.freeze("af al dz as ad ao ai aq ag ar am aw au at az bs bh bd bb by be bz bj bm bt bo bq ba bw bv br io bn bg bf bi cv kh cm ca ky cf td cl cn cx cc co km cd cg ck cr ci hr cu cw cy cz dk dj dm do ec eg sv gq er ee sz et fk fo fj fi fr gf pf tf ga gm ge de gh gi gr gl gd gp gu gt gg gn gw gy ht hm va hn hk hu is in id ir iq ie im il it jm jp je jo kz ke ki kp kr kw kg la lv lb ls lr ly li lt lu mo mg mw my mv ml mt mh mq mr mu yt mx fm md mc mn me ms ma mz mm na nr np nl nc nz ni ne ng nu nf mk mp no om pk pw ps pa pg py pe ph pn pl pt pr qa re ro ru rw bl sh kn lc mf pm vc ws sm st sa sn rs sc sl sg sx sk si sb so za gs ss es lk sd sr sj se ch sy tw tj tz th tl tg tk to tt tn tr tm tc tv ug ua ae gb us um uy uz vu ve vn vg vi wf eh ye zm zw ax".split(" "));
 const COUNTRY_CODE_SET = new Set(COUNTRY_CODES);
+const ATTRIBUTE_META = Object.freeze({
+  normal: { name: "Normal", color: "#8892a0" }, grass: { name: "Planta", color: "#4c9d5d" },
+  fire: { name: "Fogo", color: "#e46042" }, electric: { name: "Elétrico", color: "#d39d12" },
+  rock: { name: "Pedra", color: "#8c7152" }, wind: { name: "Vento", color: "#4a9cb8" },
+  water: { name: "Água", color: "#4289ca" }, holy: { name: "Sagrado", color: "#b78fdb" },
+  dark: { name: "Sombrio", color: "#5a4b78" }, ice: { name: "Gelo", color: "#66b9cd" },
+  poison: { name: "Veneno", color: "#9a4d9e" }, psychic: { name: "Psíquico", color: "#ce659a" },
+  metal: { name: "Metal", color: "#72808e" }
+});
 
 function countryCode(value) {
   const code = String(value || "").trim().toLowerCase();
@@ -150,6 +160,9 @@ let umbralsCatalogCache = null;
 let variantImageCatalog = null;
 let variantImageCatalogPromise = null;
 let variantCatalogEntries = [];
+let achievementCatalogCache = null;
+let achievementSyncPromise = null;
+const achievementUnlocksByUser = new Map();
 const LOCAL_AVATAR_IDS = [1,2,3,4,5,6,7,8,9,10,11,12,13,14,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,98,99,100,101,102,105,106,107,109,110,111,112,113,114,115];
 const LOCAL_FRAME_IDS = [2,3,4,5,6,9,10,11,13,14,20,21,22,23,24,25,26,28,29,30,35];
 const LOCAL_BANNER_IDS = Array.from({ length: 28 }, (_, index) => index + 1);
@@ -479,6 +492,213 @@ function showToast(message, isError = false) {
   toastTimer = window.setTimeout(() => toast.remove(), 4200);
 }
 
+function trophyIcon() {
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.classList.add("account-trophy-icon");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M7 3h10v3h3v3.1c0 2.8-2 5.1-4.7 5.5A5.1 5.1 0 0 1 13 17.7V20h3v2H8v-2h3v-2.3a5.1 5.1 0 0 1-2.3-3.1C6 14.2 4 11.9 4 9.1V6h3V3Zm-1 5.1c0 1.3.8 2.4 2 2.8V8H6v.1ZM16 8v2.9c1.2-.4 2-1.5 2-2.8V8h-2Z");
+  icon.append(path);
+  return icon;
+}
+
+function createRankBadge(rank, compact = false) {
+  const badge = document.createElement("span");
+  badge.className = "account-rank-badge" + (compact ? " is-compact" : "");
+  badge.style.setProperty("--account-rank-color", rank.color);
+  badge.title = "Nível " + rank.level + " · " + rank.name;
+  const level = document.createElement("span");
+  level.className = "account-rank-badge-level";
+  level.textContent = String(rank.level);
+  const name = document.createElement("span");
+  name.className = "account-rank-badge-name";
+  name.textContent = rank.name;
+  badge.append(level, name);
+  return badge;
+}
+
+function achievementMedal(medal) {
+  const node = document.createElement("span");
+  node.className = "account-achievement-medal is-" + (medal || "special");
+  node.title = ({ bronze: "Bronze", silver: "Prata", gold: "Ouro" })[medal] || "Especial";
+  node.textContent = medal === "gold" ? "III" : medal === "silver" ? "II" : "I";
+  return node;
+}
+
+function showAchievementNotice(title, detail = "") {
+  document.querySelector(".account-achievement-notice")?.remove();
+  const notice = document.createElement("aside");
+  notice.className = "account-achievement-notice";
+  notice.setAttribute("role", "status");
+  const copy = document.createElement("div");
+  const heading = document.createElement("strong");
+  heading.textContent = title;
+  copy.append(heading);
+  if (detail) {
+    const text = document.createElement("span");
+    text.textContent = detail;
+    copy.append(text);
+  }
+  notice.append(trophyIcon(), copy);
+  document.body.append(notice);
+  window.setTimeout(() => notice.remove(), 6000);
+}
+
+function achievementProgressText(item) {
+  const current = Number.isInteger(item.current) ? item.current : Math.floor(item.current * 100) / 100;
+  const total = Number.isInteger(item.total) ? item.total : Math.ceil(item.total * 100) / 100;
+  return current + "/" + total + " · " + (Math.floor(item.progress * 100) / 100) + "%";
+}
+
+function renderAchievementCard(item) {
+  const card = document.createElement("article");
+  card.className = "account-achievement-card" + (item.unlocked ? " is-unlocked" : " is-locked");
+  const header = document.createElement("div");
+  header.className = "account-achievement-card-header";
+  if (item.imageUrl) {
+    const image = document.createElement("img");
+    image.src = item.imageUrl;
+    image.alt = "";
+    image.loading = "lazy";
+    header.append(image);
+  } else header.append(achievementMedal(item.medal));
+  const copy = document.createElement("div");
+  const title = document.createElement("h3");
+  title.textContent = item.name;
+  const description = document.createElement("p");
+  description.textContent = item.description;
+  copy.append(title, description);
+  const status = document.createElement("span");
+  status.className = "account-achievement-status";
+  status.textContent = item.unlocked ? "Desbloqueada" : "Bloqueada";
+  header.append(copy, status);
+  const progress = document.createElement("div");
+  progress.className = "account-achievement-progress";
+  const label = document.createElement("span");
+  label.textContent = achievementProgressText(item);
+  const track = document.createElement("span");
+  track.className = "account-achievement-track";
+  const fill = document.createElement("span");
+  fill.style.width = item.progress + "%";
+  track.append(fill);
+  progress.append(label, track);
+  card.append(header, progress);
+  if (item.unlockedAt) {
+    const date = document.createElement("small");
+    date.className = "account-achievement-date";
+    date.textContent = "Desbloqueada em " + new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(item.unlockedAt)) + (item.achievedBefore ? " · requisito atingido anteriormente" : "");
+    card.append(date);
+  }
+  if (item.details?.length) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = item.details.length + " variante" + (item.details.length === 1 ? "" : "s") + " restante" + (item.details.length === 1 ? "" : "s");
+    const list = document.createElement("div");
+    list.className = "account-achievement-missing";
+    for (const missing of item.details) {
+      const node = document.createElement("span");
+      if (missing.imageUrl) {
+        const image = document.createElement("img");
+        image.src = missing.imageUrl;
+        image.alt = "";
+        image.loading = "lazy";
+        node.append(image);
+      }
+      const text = document.createElement("span");
+      text.textContent = missing.name + (missing.formName ? " · " + missing.formName : "");
+      node.append(text);
+      list.append(node);
+    }
+    details.append(summary, list);
+    card.append(details);
+  }
+  return card;
+}
+
+function renderAchievementSummary(container, profile, rows) {
+  if (!container || !profile) return;
+  const model = achievementModelFor(profile.id, rows);
+  container.replaceChildren(createRankBadge(model.rank));
+  const collection = document.createElement("span");
+  collection.textContent = model.collectionPercentDisplay + "% Umbral";
+  const completion = document.createElement("span");
+  completion.textContent = model.unlocked.length + "/" + model.achievements.length + " conquistas · " + model.completionPercent + "%";
+  container.append(collection, completion);
+}
+
+async function openAchievements(profile, rows, own = false) {
+  if (!profile) return;
+  await loadAchievementUnlocks(profile.id);
+  if (own) await syncAchievements(profile, rows, false);
+  const model = achievementModelFor(profile.id, rows);
+  const avatar = cosmeticUrl(cosmeticById(profile.avatar_id || "avatar_1"));
+  const modal = modalShell([
+    '<section class="account-modal account-achievements-modal" role="dialog" aria-modal="true" aria-labelledby="account-achievements-title">',
+    '<button class="account-modal-close" type="button" data-account-close aria-label="Fechar">&times;</button>',
+    '<div class="account-achievements-heading"><img data-achievements-avatar alt=""><div><h2 id="account-achievements-title"></h2><div data-achievements-rank></div></div></div>',
+    '<div class="account-achievements-overview" data-achievements-overview></div>',
+    '<div class="account-achievements-tabs" data-achievements-tabs></div>',
+    '<div class="account-achievements-filters" data-achievements-filters></div>',
+    '<div class="account-achievements-list" data-achievements-list></div></section>'
+  ].join(""));
+  const avatarNode = modal.querySelector("[data-achievements-avatar]");
+  avatarNode.src = avatar || "";
+  avatarNode.hidden = !avatar;
+  modal.querySelector("#account-achievements-title").textContent = own ? "Minhas Conquistas" : "Conquistas de " + profile.username;
+  modal.querySelector("[data-achievements-rank]").append(createRankBadge(model.rank));
+  const overview = modal.querySelector("[data-achievements-overview]");
+  const overviewItems = [
+    ["Coleção Umbral", model.collectionCurrent + "/" + model.catalogTotal + " · " + model.collectionPercentDisplay + "%"],
+    ["Próximo cargo", model.rank.next ? model.rank.next.name + " · faltam " + Math.max(0, model.rank.next.minimum - model.collectionPercentDisplay).toFixed(2) + "%" : "Cargo máximo alcançado"],
+    ["Conquistas", model.unlocked.length + "/" + model.achievements.length + " · " + model.completionPercent + "%"],
+    ["Medalhas", String(model.medals)]
+  ];
+  for (const [label, value] of overviewItems) {
+    const item = document.createElement("div");
+    const strong = document.createElement("strong");
+    strong.textContent = value;
+    const text = document.createElement("span");
+    text.textContent = label;
+    item.append(strong, text);
+    overview.append(item);
+  }
+  let category = "all";
+  let filter = "all";
+  const tabs = [["all", "Todas"], ["collection", "Coleção Geral"], ["elements", "Elementos"], ["variants", "Variantes"], ["quantity", "Quantidade"]];
+  const filters = [["all", "Todas"], ["unlocked", "Desbloqueadas"], ["locked", "Bloqueadas"], ["near", "Próximas"]];
+  const tabNode = modal.querySelector("[data-achievements-tabs]");
+  const filterNode = modal.querySelector("[data-achievements-filters]");
+  const list = modal.querySelector("[data-achievements-list]");
+  const draw = () => {
+    for (const button of tabNode.querySelectorAll("button")) button.classList.toggle("is-active", button.dataset.value === category);
+    for (const button of filterNode.querySelectorAll("button")) button.classList.toggle("is-active", button.dataset.value === filter);
+    let items = model.achievements.filter(item => category === "all" || item.category === category);
+    if (filter === "unlocked") items = items.filter(item => item.unlocked);
+    if (filter === "locked") items = items.filter(item => !item.unlocked);
+    if (filter === "near") items = items.filter(item => !item.unlocked).sort((a, b) => b.progress - a.progress);
+    list.replaceChildren(...items.map(renderAchievementCard));
+    if (!items.length) list.textContent = "Nenhuma conquista corresponde aos filtros.";
+  };
+  for (const [value, label] of tabs) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.value = value;
+    button.textContent = label;
+    button.addEventListener("click", () => { category = value; draw(); });
+    tabNode.append(button);
+  }
+  for (const [value, label] of filters) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.value = value;
+    button.textContent = label;
+    button.addEventListener("click", () => { filter = value; draw(); });
+    filterNode.append(button);
+  }
+  draw();
+}
+
 function closeModal(modal) {
   modal?.remove();
 }
@@ -540,6 +760,7 @@ function renderToolbar() {
         else openAuthModal();
       }
       if (action === "profile" && ownProfile) navigateToProfile(ownProfile.username);
+      if (action === "achievements" && ownProfile) openAchievements(ownProfile, ownRows, true);
       if (action === "ranking") openRanking();
       if (action === "logout") await signOut();
     });
@@ -573,6 +794,12 @@ function renderToolbar() {
     profile.className = "account-profile-button";
     profile.textContent = "Meu perfil";
     toolbar.append(profile);
+    const achievements = document.createElement("button");
+    achievements.type = "button";
+    achievements.dataset.accountAction = "achievements";
+    achievements.className = "account-achievements-button";
+    achievements.append(trophyIcon(), document.createTextNode("Minhas Conquistas"));
+    toolbar.append(achievements);
     const logout = document.createElement("button");
     logout.type = "button";
     logout.dataset.accountAction = "logout";
@@ -651,6 +878,7 @@ function openRanking() {
     const countryBadge = createCountryBadge(profile.country_code);
     if (countryBadge) name.append(" ", countryBadge);
     identity.append(name);
+    identity.append(createRankBadge(profile.achievementRank || rankForCollectionPercent(profile.percent || 0), true));
     if (profile.player_id?.trim()) {
       const playerId = document.createElement("span");
       playerId.className = "account-ranking-player-id";
@@ -723,8 +951,9 @@ function openRanking() {
         [...(pathsByUser.get(profile.id) || [])]
           .filter(path => path && !path.includes("/prismana-"))
       ).size;
-      const percent = total ? Math.round(captured / total * 100) : 0;
-      return { ...profile, current: captured, total, percent };
+      const rawPercent = total ? captured / total * 100 : 0;
+      const percent = Math.round(rawPercent);
+      return { ...profile, current: captured, total, percent, achievementRank: rankForCollectionPercent(rawPercent) };
     }).sort((first, second) =>
       second.current - first.current || first.username.localeCompare(second.username, "pt-BR")
     ).map((profile, index) => ({ ...profile, rank: index + 1 }));
@@ -879,6 +1108,7 @@ async function openUmbralTradeComparison(profile, rankingModal, initialSection =
   const message = modal.querySelector("[data-umbral-comparison-message]");
   const comparisonBadge = createCountryBadge(profile.country_code);
   if (comparisonBadge) modal.querySelector("#account-umbral-comparison-title").append(" ", comparisonBadge);
+  if (profile.achievementRank) modal.querySelector("#account-umbral-comparison-title").append(" ", createRankBadge(profile.achievementRank, true));
   const content = modal.querySelector("[data-umbral-comparison-content]");
   const tabs = [...modal.querySelectorAll("[data-umbral-comparison-tab]")];
   modal.querySelector("[data-umbral-comparison-back]").addEventListener("click", () => closeModal(modal));
@@ -1038,6 +1268,9 @@ async function loadSignedInState() {
   currentUser = user;
   ownProfile = profile;
   ownRows = await loadCopies(user.id);
+  await loadAchievementUnlocks(user.id);
+  await syncAchievementCatalogForAdmin();
+  await refreshOwnAchievements(false);
   if (profileMode && viewingProfile?.id === profile.id) viewingRows = ownRows;
   renderToolbar();
   mountProfilePanel();
@@ -1462,6 +1695,184 @@ function umbralsProgress(rows) {
   return { current, total, percent: total ? Math.round(current / total * 100) : 0 };
 }
 
+function achievementPathKey(path) {
+  return canonicalMirroredAniimoPath(path);
+}
+
+function achievementElement(value) {
+  const source = value && typeof value === "object"
+    ? (value.key || value.code || value.slug || value.name || value.id)
+    : value;
+  const key = String(source || "").trim().toLowerCase();
+  const meta = ATTRIBUTE_META[key];
+  return {
+    key: key || "unknown",
+    name: meta?.name || (value?.name ? String(value.name) : key || "Elemento"),
+    color: meta?.color || "#6e45b8"
+  };
+}
+
+function achievementCatalog() {
+  if (achievementCatalogCache) return achievementCatalogCache;
+  const entries = new Map();
+  catalogForTrades();
+  for (const card of document.querySelectorAll(".aniimo-list-grid > a.aniimo-item-container:not([data-account-profile-clone])")) {
+    if (isNonUmbralsCard(card) || isHiddenAniimoCard(card)) continue;
+    const path = canonicalPath(card);
+    if (!path || /\/prismana-/i.test(path)) continue;
+    const key = achievementPathKey(path);
+    if (entries.has(key)) continue;
+    const name = cardDisplayName(card) || card.querySelector(".text-center span")?.textContent?.trim() || "Aniimo";
+    const details = tradeDetails({ path, name }) || {};
+    const morphology = String(details.currentMorphology || variantLabel({ path }, details) || "Basic Form").trim();
+    if (/prismana/i.test(morphology)) continue;
+    const imageUrl = variantImageSrc(path) || imageSourceFromCard(card) || (details.imageUrl ? new URL(details.imageUrl, document.baseURI).href : "");
+    const speciesId = aniimoFamilyKey({ path }) || String(details.entryId || entryFromCard(card) || key);
+    entries.set(key, {
+      key,
+      path,
+      name,
+      imageUrl,
+      speciesId,
+      speciesName: String(details.name || name).trim(),
+      formKey: morphology.toLowerCase().replace(/\s+/g, "-"),
+      formName: variantLabelPt(morphology),
+      elements: [...new Map((details.attributes || []).map(attribute => {
+        const item = achievementElement(attribute);
+        return [item.key, item];
+      })).values()]
+    });
+  }
+  achievementCatalogCache = [...entries.values()];
+  return achievementCatalogCache;
+}
+
+function achievementOwnedKeys(rows = []) {
+  return new Set(rows
+    .filter(row => row.background_mode === "umbrais" && !isHiddenAniimoName(row.display_name) && !/\/prismana-/i.test(row.aniimo_path))
+    .map(row => achievementPathKey(row.aniimo_path))
+    .filter(Boolean));
+}
+
+function umbralCopyCount(rows = []) {
+  return rows.filter(row =>
+    row.background_mode === "umbrais" &&
+    !isHiddenAniimoName(row.display_name) &&
+    !/\/prismana-/i.test(row.aniimo_path)
+  ).length;
+}
+
+function achievementModelFor(userId, rows = []) {
+  return calculateAchievementModel({
+    catalog: achievementCatalog(),
+    ownedKeys: achievementOwnedKeys(rows),
+    umbralCopyCount: umbralCopyCount(rows),
+    unlocks: achievementUnlocksByUser.get(userId) || new Map()
+  });
+}
+
+async function loadAchievementUnlocks(userId) {
+  if (!configured || !userId) return new Map();
+  try {
+    const rows = await restRequest("achievement_unlocks?select=achievement_id,category,tier,unlocked_at,progress_at_unlock,requirement_at_unlock,catalog_version&user_id=eq." + encodeURIComponent(userId));
+    const records = new Map((rows || []).map(row => [row.achievement_id, row]));
+    achievementUnlocksByUser.set(userId, records);
+    return records;
+  } catch (error) {
+    // A interface continua calculando o progresso se a migration ainda não
+    // tiver sido aplicada. O toast de salvamento aponta a migration correta.
+    if (!/achievement_unlocks.*schema cache|achievement_unlocks.*does not exist/i.test(error.message || "")) {
+      console.warn("Não foi possível carregar o histórico de conquistas.", error);
+    }
+    return achievementUnlocksByUser.get(userId) || new Map();
+  }
+}
+
+function achievementCatalogVersion(catalog) {
+  const hash = catalog.reduce((value, entry) => {
+    for (const char of entry.key) value = (value * 31 + char.charCodeAt(0)) >>> 0;
+    return value;
+  }, 7);
+  return "wiki-" + catalog.length + "-" + hash.toString(36);
+}
+
+async function syncAchievementCatalogForAdmin() {
+  if (!currentUser || !ownProfile?.is_admin) return false;
+  const catalog = achievementCatalog();
+  if (!catalog.length) return false;
+  const entries = catalog.map(entry => ({
+    catalog_key: entry.key,
+    path: entry.path,
+    species_id: String(entry.speciesId),
+    form_id: String(entry.formKey),
+    elements: (entry.elements || []).map(element => element.key)
+  }));
+  try {
+    await restRequest("rpc/sync_achievement_catalog", {
+      method: "POST",
+      body: { p_entries: entries, p_catalog_version: achievementCatalogVersion(catalog) }
+    });
+    return true;
+  } catch (error) {
+    console.warn("Não foi possível sincronizar o catálogo de conquistas.", error);
+    return false;
+  }
+}
+
+async function syncAchievements(profile, rows, announce = false) {
+  if (!currentUser || profile?.id !== currentUser.id || achievementSyncPromise) return [];
+  const model = achievementModelFor(profile.id, rows);
+  const known = achievementUnlocksByUser.get(profile.id) || new Map();
+  const pending = model.achievements.filter(item => item.currentlyComplete && !known.has(item.id));
+  if (!pending.length) return [];
+  const catalog = achievementCatalog();
+  const payload = pending.map(item => ({
+    achievement_id: item.id,
+    category: item.category,
+    tier: item.medal,
+    progress_at_unlock: item.current,
+    requirement_at_unlock: item.total,
+    catalog_version: achievementCatalogVersion(catalog)
+  }));
+  achievementSyncPromise = restRequest("rpc/register_achievement_unlocks", {
+    method: "POST",
+    body: { p_unlocks: payload }
+  }).then(inserted => {
+    const records = achievementUnlocksByUser.get(profile.id) || new Map();
+    for (const row of inserted || []) records.set(row.achievement_id, row);
+    achievementUnlocksByUser.set(profile.id, records);
+    if (announce && (inserted || []).length) {
+      const names = pending.filter(item => records.has(item.id)).map(item => item.name);
+      const message = names.length === 1
+        ? "Conquista desbloqueada: " + names[0] + "."
+        : names.length + " novas conquistas desbloqueadas.";
+      showAchievementNotice(message, names.length > 1 ? names.slice(0, 3).join(" · ") + (names.length > 3 ? "…" : "") : "");
+    }
+    return inserted || [];
+  }).catch(error => {
+    if (announce && /achievement_unlocks.*schema cache|achievement_unlocks.*does not exist|register_achievement_unlocks/i.test(error.message || "")) {
+      showToast("Execute a migration 20261222_add_achievements.sql para registrar suas conquistas.", true);
+    } else {
+      console.warn("Não foi possível registrar as novas conquistas.", error);
+    }
+    return [];
+  }).finally(() => { achievementSyncPromise = null; });
+  return achievementSyncPromise;
+}
+
+async function refreshOwnAchievements(announce = false) {
+  if (!currentUser || !ownProfile) return;
+  await syncAchievements(ownProfile, ownRows, announce);
+  const rank = achievementModelFor(ownProfile.id, ownRows).rank;
+  const storageKey = "aniimo-achievement-rank-" + ownProfile.id;
+  const previous = localStorage.getItem(storageKey);
+  localStorage.setItem(storageKey, String(rank.level));
+  if (announce && previous !== null && rank.level > Number(previous)) {
+    showAchievementNotice("Novo cargo alcançado!", "Você agora é " + rank.name + ".");
+  }
+  if (profileMode && viewingProfile?.id === currentUser.id) mountProfilePanel();
+}
+
 function collectionUpdatedAtLabel(value) {
   const date = value ? new Date(value) : null;
   if (!date || Number.isNaN(date.getTime())) return "sem atualizações";
@@ -1554,12 +1965,14 @@ function mountProfilePanel() {
     profilePanel.className = "account-profile-panel";
     profilePanel.innerHTML = `
       <div class="account-profile-identity" data-profile-identity><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><div class="account-profile-copy"><h2 data-profile-title>Perfil público</h2><span data-profile-handle></span><span class="account-profile-nationality" data-profile-nationality></span><span data-profile-player-id></span><strong data-profile-title-card></strong></div></div>
+      <div class="account-profile-achievement-summary" data-profile-achievement-summary></div>
       <div class="account-collection-status" data-collection-status hidden></div>
       <p data-profile-status aria-live="polite"></p>
       <label><input type="checkbox" data-only-owned> Mostrar apenas os Aniimos que tenho</label>
       <label><input type="checkbox" data-only-missing> Mostrar apenas os Aniimos que não tenho</label>
       <label><input type="checkbox" data-only-duplicates> Mostrar apenas repetidos</label>
       <button type="button" data-compare-duplicates hidden>Comparar repetidos</button>
+      <button type="button" data-view-achievements hidden></button>
       <button type="button" data-share-profile>Copiar link público</button>
       <button type="button" data-customize-profile hidden>Personalizar perfil</button>
       <button type="button" data-home>Voltar à página inicial</button>
@@ -1592,6 +2005,10 @@ function mountProfilePanel() {
       renderGrid();
     });
     profilePanel.querySelector("[data-compare-duplicates]").addEventListener("click", openDuplicateComparison);
+    profilePanel.querySelector("[data-view-achievements]").addEventListener("click", () => {
+      if (!viewingProfile) return;
+      openAchievements(viewingProfile, viewingRows, currentUser?.id === viewingProfile.id);
+    });
     profilePanel.querySelector("[data-customize-profile]").addEventListener("click", openProfileCustomizer);
     profilePanel.querySelector("[data-home]").addEventListener("click", navigateHome);
     profilePanel.querySelector("[data-share-profile]").addEventListener("click", async () => {
@@ -1620,6 +2037,11 @@ function mountProfilePanel() {
   setProfilePanelText(title, titleText);
   const identity = profilePanel.querySelector("[data-profile-identity]");
   if (viewingProfile) renderProfileIdentity(viewingProfile, identity);
+  renderAchievementSummary(
+    profilePanel.querySelector("[data-profile-achievement-summary]"),
+    viewingProfile,
+    viewingRows
+  );
   const collectionStatus = profilePanel.querySelector("[data-collection-status]");
   const collectionStatusText = collectionStatusLabel(viewingProfile);
   collectionStatus.hidden = !collectionStatusText;
@@ -1633,6 +2055,9 @@ function mountProfilePanel() {
   const compare = profilePanel.querySelector("[data-compare-duplicates]");
   const canCompare = Boolean(currentUser && viewingProfile && currentUser.id !== viewingProfile.id);
   compare.hidden = !canCompare;
+  const achievementsButton = profilePanel.querySelector("[data-view-achievements]");
+  achievementsButton.hidden = !viewingProfile;
+  achievementsButton.textContent = currentUser?.id === viewingProfile?.id ? "Minhas Conquistas" : "Conquistas";
   const progress = umbralsProgress(profileMode ? viewingRows : ownRows);
   const progressLabel = profilePanel.querySelector("[data-umbrals-progress-label]");
   const progressTrack = profilePanel.querySelector("[data-umbrals-progress-track]");
@@ -1967,7 +2392,10 @@ function ensureVariantCards(grid) {
     added++;
   }
 
-  if (added) umbralsCatalogCache = null;
+  if (added) {
+    umbralsCatalogCache = null;
+    achievementCatalogCache = null;
+  }
   return added;
 }
 
@@ -2360,6 +2788,7 @@ async function loadPublicProfile() {
     if (!profile) throw new Error("Este perfil não existe ou o nome de usuário está incorreto.");
     viewingProfile = profile;
     viewingRows = await loadCopies(profile.id);
+    await loadAchievementUnlocks(profile.id);
     profileError = "";
     mountProfilePanel();
     renderGrid();
@@ -2394,6 +2823,7 @@ async function addCopy(anchor) {
     });
     ownRows = await loadCopies(currentUser.id);
     if (profileMode && viewingProfile?.id === currentUser.id) viewingRows = ownRows;
+    await refreshOwnAchievements(true);
     renderGrid();
     showToast(`${name} adicionado à coleção.`);
   } catch (error) {
@@ -2424,6 +2854,7 @@ async function removeCopy(anchor) {
     if (profileMode && viewingProfile?.id === currentUser.id) {
       viewingRows = viewingRows.filter(row => row.id !== copy.id);
     }
+    await refreshOwnAchievements(true);
     renderGrid();
     showToast(`Uma cópia de ${name} foi removida.`);
   } catch (error) {
@@ -2663,6 +3094,7 @@ function openCopyManager(key, matchingRows = null) {
       });
       ownRows = ownRows.filter(row => row.id !== selected.id);
       viewingRows = viewingRows.filter(row => row.id !== selected.id);
+      await refreshOwnAchievements(true);
       closeModal(modal);
       renderGrid();
       showToast("Cópia removida da coleção.");
@@ -2704,6 +3136,8 @@ async function initialize() {
     loadVariantImageCatalog()
       .then(() => {
         ensureVariantCards(document.querySelector(".aniimo-list-grid"));
+        achievementCatalogCache = null;
+        syncAchievementCatalogForAdmin().then(() => refreshOwnAchievements(false));
         renderGrid();
       })
       .catch(error => console.warn("Catálogo de variantes indisponível; usando os dados da própria wiki.", error));

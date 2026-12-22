@@ -74,7 +74,15 @@
     ["Aniimos únicos das coleções", "Unique Aniimos in the collections"],
     ["Inclui apenas Aniimos com uma única cópia que a outra pessoa ainda não tem.", "Includes only Aniimos with one copy that the other person does not own yet."],
     ["Nenhum Aniimo nesta lista.", "No Aniimos in this list."],
-    ["Voltar para Troca Global", "Back to Global Trading"]
+    ["Voltar para Troca Global", "Back to Global Trading"],
+    ["Minhas Conquistas", "My Achievements"], ["Conquistas", "Achievements"],
+    ["Coleção Geral", "General Collection"], ["Elementos", "Elements"],
+    ["Quantidade", "Quantity"], ["Desbloqueadas", "Unlocked"],
+    ["Bloqueadas", "Locked"], ["Próximas", "Next"], ["Medalhas", "Medals"],
+    ["Próximo cargo", "Next rank"], ["Cargo máximo alcançado", "Maximum rank reached"],
+    ["Coleção Umbral", "Umbral collection"], ["Desbloqueada", "Unlocked"],
+    ["Bloqueada", "Locked"], ["Nenhuma conquista corresponde aos filtros.", "No achievements match these filters."],
+    ["Conquistas desbloqueadas", "Achievements unlocked"]
   ]);
   const translations = new Map([
     ["title", "Wiki Aniimo"],

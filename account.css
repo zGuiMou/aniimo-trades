@@ -54,6 +54,19 @@
   background: #18743a;
 }
 
+.account-toolbar .account-achievements-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #6e45b8;
+}
+
+.account-trophy-icon {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
 .aniimo-options-variants-all,
 .wiki-container-content-filter-item:has(.aniimo-options-variants-all) {
   display: none !important;
@@ -234,6 +247,54 @@
   flex: 1 1 100%;
   margin: 0;
 }
+
+.account-profile-achievement-summary {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid #ded9ed;
+  border-radius: 8px;
+  color: #4d4960;
+  background: #f7f4fc;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.account-profile-achievement-summary:empty { display:none; }
+
+.account-rank-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 5px;
+  border: 1px solid color-mix(in srgb, var(--account-rank-color) 60%, #fff);
+  border-radius: 999px;
+  padding: 3px 7px 3px 3px;
+  color: #302d3d;
+  background: color-mix(in srgb, var(--account-rank-color) 18%, #fff);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.15;
+  vertical-align: middle;
+}
+
+.account-rank-badge-level {
+  display: grid;
+  width: 19px;
+  height: 19px;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--account-rank-color);
+  font-size: 10px;
+}
+
+.account-rank-badge-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.account-rank-badge.is-compact { padding:2px 5px 2px 2px; font-size:9px; }
+.account-rank-badge.is-compact .account-rank-badge-level { width:15px; height:15px; font-size:8px; }
 
 .account-collection-status {
   flex: 1 1 100%;
@@ -520,6 +581,57 @@
   white-space: nowrap;
 }
 
+.account-ranking-identity .account-rank-badge { width:fit-content; }
+
+.account-achievement-notice {
+  position: fixed;
+  z-index: 10020;
+  right: 18px;
+  bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(390px, calc(100vw - 36px));
+  padding: 12px 14px;
+  border: 1px solid #e3bd4b;
+  border-radius: 10px;
+  color: #33270b;
+  background: #fff6cf;
+  box-shadow: 0 12px 28px #29233f40;
+  animation: account-achievement-in .28s ease-out;
+  font: 13px/1.35 Arial, sans-serif;
+}
+
+.account-achievement-notice .account-trophy-icon { width:25px; height:25px; color:#ad7a00; }
+.account-achievement-notice strong,.account-achievement-notice span { display:block; }
+.account-achievement-notice span { margin-top:2px; font-size:11px; }
+
+@keyframes account-achievement-in { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+
+.account-achievements-modal { width:min(100%, 1040px); max-height:min(90vh, 900px); overflow:auto; }
+.account-achievements-heading { display:flex; align-items:center; gap:12px; margin:0 38px 14px 0; }
+.account-achievements-heading > img { width:54px; height:54px; border-radius:50%; background:#433466; object-fit:cover; }
+.account-achievements-heading h2 { margin:0 0 5px; }
+.account-achievements-overview { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin:12px 0; }
+.account-achievements-overview > div { display:grid; gap:3px; padding:10px; border-radius:8px; background:#f1eef7; }
+.account-achievements-overview strong { color:#3c315c; font-size:13px; }
+.account-achievements-overview span { color:#686378; font-size:11px; }
+.account-achievements-tabs,.account-achievements-filters { display:flex; flex-wrap:wrap; gap:7px; margin:12px 0; }
+.account-achievements-tabs button,.account-achievements-filters button { color:#49445c!important; background:#ece9f3!important; }
+.account-achievements-tabs button.is-active,.account-achievements-filters button.is-active { color:#fff!important; background:#6e45b8!important; }
+.account-achievements-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+.account-achievement-card { display:grid; gap:9px; min-width:0; padding:12px; border:1px solid #d8d4e3; border-radius:9px; background:#fff; }
+.account-achievement-card.is-locked { opacity:.72; background:#f8f7fa; }
+.account-achievement-card.is-unlocked { border-color:#d9bb60; background:linear-gradient(125deg, #fff, #fff9e6); }
+.account-achievement-card-header { display:grid; grid-template-columns:42px minmax(0, 1fr) auto; align-items:start; gap:9px; }
+.account-achievement-card-header > img,.account-achievement-medal { width:40px; height:40px; border-radius:9px; object-fit:cover; }
+.account-achievement-medal { display:grid; place-items:center; color:#fff; font-size:11px; font-weight:900; }
+.account-achievement-medal.is-bronze { background:#af7043; }.account-achievement-medal.is-silver { background:#8190a0; }.account-achievement-medal.is-gold { background:#bd8a13; }
+.account-achievement-card h3 { margin:0; color:#373147; font-size:14px; }.account-achievement-card p { margin:3px 0 0; color:#706a80; font-size:11px; }
+.account-achievement-status { border-radius:999px; padding:3px 6px; color:#fff; background:#777184; font-size:10px; font-weight:800; white-space:nowrap; }.is-unlocked .account-achievement-status { background:#4a9661; }
+.account-achievement-progress { display:grid; gap:4px; color:#625d72; font-size:11px; }.account-achievement-track { display:block; height:7px; overflow:hidden; border-radius:999px; background:#dedbe5; }.account-achievement-track > span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg, #6e45b8, #b778ff); }
+.account-achievement-date { color:#636071; font-size:10px; }.account-achievement-card details { color:#514c61; font-size:11px; }.account-achievement-card summary { cursor:pointer; font-weight:700; }.account-achievement-missing { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:5px; margin-top:7px; }.account-achievement-missing > span { display:flex; align-items:center; gap:5px; min-width:0; }.account-achievement-missing img { width:25px; height:25px; border-radius:5px; object-fit:cover; }
+
 .account-ranking-player-id {
   color: #5d5b72;
   font-size: 11px;
@@ -585,6 +697,14 @@
   .account-profile-copy-editor {
     grid-template-columns: 1fr;
   }
+
+  .account-toolbar .account-achievements-button { padding:7px 8px; }
+  .account-toolbar .account-achievements-button .account-trophy-icon + * { display:none; }
+  .account-achievements-overview { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+  .account-achievements-list { grid-template-columns:1fr; }
+  .account-achievement-card-header { grid-template-columns:38px minmax(0, 1fr); }
+  .account-achievement-status { grid-column:2; justify-self:start; }
+  .account-rank-badge.is-compact .account-rank-badge-name { max-width:100px; }
 }
 
 .account-umbral-trade-modal {
