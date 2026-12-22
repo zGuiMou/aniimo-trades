@@ -2051,7 +2051,6 @@ function mountProfilePanel() {
     profilePanel.className = "account-profile-panel";
     profilePanel.innerHTML = `
       <div class="account-profile-identity" data-profile-identity><div data-profile-banner></div><div class="account-profile-avatar"><img data-profile-avatar><img data-profile-frame></div><div class="account-profile-copy"><h2 data-profile-title>Perfil público</h2><span data-profile-handle></span><span class="account-profile-nationality" data-profile-nationality></span><span data-profile-player-id></span><strong data-profile-title-card></strong></div></div>
-      <div class="account-profile-achievement-summary" data-profile-achievement-summary></div>
       <div class="account-collection-status" data-collection-status hidden></div>
       <p data-profile-status aria-live="polite"></p>
       <label><input type="checkbox" data-only-owned> Mostrar apenas os Aniimos que tenho</label>
@@ -2062,12 +2061,6 @@ function mountProfilePanel() {
       <button type="button" data-share-profile>Copiar link público</button>
       <button type="button" data-customize-profile hidden>Personalizar perfil</button>
       <button type="button" data-home>Voltar à página inicial</button>
-      <div class="account-umbrals-progress" data-umbrals-progress>
-        <span data-umbrals-progress-label></span>
-        <div class="account-umbrals-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" data-umbrals-progress-track>
-          <span class="account-umbrals-progress-fill" data-umbrals-progress-fill></span>
-        </div>
-      </div>
     `;
     document.body.prepend(profilePanel);
     profilePanel.querySelector("[data-only-owned]").addEventListener("change", event => {
@@ -2123,11 +2116,6 @@ function mountProfilePanel() {
   setProfilePanelText(title, titleText);
   const identity = profilePanel.querySelector("[data-profile-identity]");
   if (viewingProfile) renderProfileIdentity(viewingProfile, identity);
-  renderAchievementSummary(
-    profilePanel.querySelector("[data-profile-achievement-summary]"),
-    viewingProfile,
-    viewingRows
-  );
   const collectionStatus = profilePanel.querySelector("[data-collection-status]");
   const collectionStatusText = collectionStatusLabel(viewingProfile);
   collectionStatus.hidden = !collectionStatusText;
@@ -2147,16 +2135,6 @@ function mountProfilePanel() {
     achievementsButton,
     currentUser?.id === viewingProfile?.id ? "Minhas Conquistas" : "Conquistas"
   );
-  const progress = umbralsProgress(profileMode ? viewingRows : ownRows);
-  const progressLabel = profilePanel.querySelector("[data-umbrals-progress-label]");
-  const progressTrack = profilePanel.querySelector("[data-umbrals-progress-track]");
-  const progressFill = profilePanel.querySelector("[data-umbrals-progress-fill]");
-  const progressText = `Umbrais: ${progress.current}/${progress.total} (${progress.percent}%)`;
-  setProfilePanelText(progressLabel, progressText);
-  progressTrack.setAttribute("aria-valuenow", String(progress.percent));
-  progressTrack.setAttribute("aria-label", `Progresso Umbrais: ${progress.current} de ${progress.total}`);
-  const progressWidth = `${progress.percent}%`;
-  if (progressFill.style.width !== progressWidth) progressFill.style.width = progressWidth;
 }
 
 function duplicateGroups(rows) {
