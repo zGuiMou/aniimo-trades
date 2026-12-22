@@ -158,7 +158,12 @@ let profilePanel = null;
 let onlyOwned = false;
 let onlyMissing = false;
 let onlyDuplicates = false;
-let activeAniimoRegionFilter = null;
+const activeAniimoFilters = {
+  region: new Set(),
+  attribute: new Set(),
+  position: new Set(),
+  stage: new Set()
+};
 let observedGrid = null;
 let gridObserver = null;
 let renderScheduled = false;
@@ -2752,14 +2757,10 @@ function configureAniimoFilters() {
     if (option) option.classList.add("account-season-filter-hidden");
   }
 
-  const regionOptions = [
-    ["300001", "plains"],
-    ["300301", "islands"]
-  ];
-  for (const [regionId, region] of regionOptions) {
-    const option = document.querySelector(`.aniimo-options-countryNames-${regionId}`);
-    option?.classList.toggle("is-selected", activeAniimoRegionFilter === region);
-  }
+  document.querySelectorAll(".wiki-container-content-filter-item-options-item").forEach(option => {
+    const filter = aniimoFilterOption(option);
+    if (filter) option.classList.toggle("is-selected", filter.values.some(value => activeAniimoFilters[filter.type].has(value)));
+  });
 
   const umbrals = document.querySelector(".aniimo-options-umbrals-show");
   if (umbrals) {
@@ -2784,40 +2785,72 @@ function aniimoRegionForCard(card) {
     : "islands";
 }
 
+function aniimoFilterOption(option) {
+  if (!option) return null;
+  const classes = [...option.classList];
+  const region = classes.find(value => /^aniimo-options-countryNames-(300001|300301)$/.test(value));
+  if (region) return { type: "region", values: [region.endsWith("300001") ? "plains" : "islands"] };
+  const attribute = classes.find(value => value.startsWith("aniimo-options-attributes-attributes-"));
+  if (attribute) return { type: "attribute", values: [attribute.replace("aniimo-options-attributes-attributes-", "")] };
+  const position = classes.find(value => value.startsWith("aniimo-options-positions-position-"));
+  if (position) return {
+    type: "position",
+    values: position.replace("aniimo-options-positions-position-", "").split(",").map(value => value.replace(/^position-/, ""))
+  };
+  const stage = classes.find(value => /^aniimo-options-stages-[123]$/.test(value));
+  if (stage) return { type: "stage", values: [stage.replace("aniimo-options-stages-", "")] };
+  return null;
+}
+
+function aniimoStageForCard(card) {
+  if (card.dataset.accountStage) return card.dataset.accountStage;
+  const details = tradeDetails({ path: canonicalPath(card), name: cardDisplayName(card) }) || {};
+  const stage = String(details.currentStage || "");
+  card.dataset.accountStage = stage;
+  return stage;
+}
+
+function cardHasFilterValue(card, type, value) {
+  if (type === "region") return aniimoRegionForCard(card) === value;
+  if (type === "attribute") return card.querySelector(`.aniimo-item-attribute-item-attributes-${CSS.escape(value)}`) !== null;
+  if (type === "position") return card.querySelector(`.aniimo-item-position-item-position-${CSS.escape(value)}`) !== null;
+  return aniimoStageForCard(card) === value;
+}
+
 function applyAniimoRegionFilter() {
   const grid = document.querySelector(".aniimo-list-grid");
   if (!grid) return;
   for (const card of grid.querySelectorAll(":scope > a.aniimo-item-container")) {
-    const hide = activeAniimoRegionFilter &&
-      aniimoRegionForCard(card) !== activeAniimoRegionFilter;
-    card.classList.toggle("account-region-filter-hidden", Boolean(hide));
+    const hide = Object.entries(activeAniimoFilters).some(([type, values]) =>
+      values.size && ![...values].some(value => cardHasFilterValue(card, type, value))
+    );
+    card.classList.remove("account-region-filter-hidden");
+    card.classList.toggle("account-wiki-filter-hidden", Boolean(hide));
   }
 }
 
 function handleAniimoRegionFilter(event) {
-  const option = event.target.closest?.(
-    ".aniimo-options-countryNames-300001, .aniimo-options-countryNames-300301"
-  );
-  if (!option) return false;
+  const option = event.target.closest?.(".wiki-container-content-filter-item-options-item");
+  const filter = aniimoFilterOption(option);
+  if (!filter) return false;
 
   event.preventDefault();
   event.stopPropagation();
   event.stopImmediatePropagation();
 
-  const selectedRegion = option.classList.contains("aniimo-options-countryNames-300001")
-    ? "plains"
-    : "islands";
-  activeAniimoRegionFilter = activeAniimoRegionFilter === selectedRegion
-    ? null
-    : selectedRegion;
+  const values = activeAniimoFilters[filter.type];
+  const selected = filter.values.some(value => values.has(value));
+  if (filter.type === "region") values.clear();
+  if (selected) filter.values.forEach(value => values.delete(value));
+  else filter.values.forEach(value => values.add(value));
   configureAniimoFilters();
-  renderGrid();
+  applyAniimoRegionFilter();
   return true;
 }
 
 function bindAniimoRegionFilters() {
-  // A wiki também escuta esses botões. No capture, nossa seleção é aplicada
-  // antes de o componente original recriar a grade e desfazer o filtro.
+  // The wiki component rebuilds the grid after each native filter click.
+  // Capture owns these controls so this independent filter remains stable.
   document.addEventListener("click", event => {
     handleAniimoRegionFilter(event);
   }, true);
