@@ -2068,7 +2068,10 @@ function mountProfilePanel() {
   compare.hidden = !canCompare;
   const achievementsButton = profilePanel.querySelector("[data-view-achievements]");
   achievementsButton.hidden = !viewingProfile;
-  achievementsButton.textContent = currentUser?.id === viewingProfile?.id ? "Minhas Conquistas" : "Conquistas";
+  setProfilePanelText(
+    achievementsButton,
+    currentUser?.id === viewingProfile?.id ? "Minhas Conquistas" : "Conquistas"
+  );
   const progress = umbralsProgress(profileMode ? viewingRows : ownRows);
   const progressLabel = profilePanel.querySelector("[data-umbrals-progress-label]");
   const progressTrack = profilePanel.querySelector("[data-umbrals-progress-track]");
