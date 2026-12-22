@@ -633,6 +633,14 @@
 .account-achievements-filters button[data-value="locked"] { background:#bd4b4b!important; }
 .account-achievements-filters button[data-value="near"] { background:#bf7b20!important; }
 .account-achievements-tabs button.is-active,.account-achievements-filters button.is-active { border-color:#fff!important; box-shadow:0 0 0 2px #3d3655, inset 0 -2px #0003; filter:saturate(1.15) brightness(1.08); }
+.account-achievements-filters button,
+.account-achievements-filters button.is-active {
+  color:#49445c!important;
+  border:1px solid #d8d4e3!important;
+  background:#f5f4f8!important;
+  box-shadow:none!important;
+  filter:none!important;
+}
 .account-achievements-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
 .account-achievement-card { display:grid; gap:9px; min-width:0; padding:12px; border:1px solid #d8d4e3; border-radius:9px; background:#fff; }
 .account-achievement-card.is-locked { opacity:.72; background:#f8f7fa; }

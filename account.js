@@ -608,7 +608,7 @@ function renderAchievementCard(item) {
     date.textContent = "Desbloqueada em " + new Intl.DateTimeFormat("pt-BR", { dateStyle: "medium" }).format(new Date(item.unlockedAt)) + (item.achievedBefore ? " · requisito atingido anteriormente" : "");
     card.append(date);
   }
-  if (item.details?.length && item.category !== "elements") {
+  if (item.details?.length && (item.category !== "elements" || item.id.endsWith("_100"))) {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
     summary.textContent = item.details.length + " variante" + (item.details.length === 1 ? "" : "s") + " restante" + (item.details.length === 1 ? "" : "s");
@@ -695,11 +695,13 @@ async function openAchievements(profile, rows, own = false) {
     item.append(strong, text);
     overview.append(item);
   }
-  let category = "collection";
+  let category = "elements";
   let filter = "all";
   const tabs = [["all", "Todas"], ["collection", "Coleção Geral"], ["elements", "Elementos"], ["variants", "Variantes"], ["quantity", "Quantidade"]];
   const filters = [["all", "Todas"], ["unlocked", "Desbloqueadas"], ["locked", "Bloqueadas"], ["near", "Próximas"]];
   tabs.shift(); // Remove only the top-level "Todas" category; keep its subfilter.
+  tabs.shift(); // Coleção Geral
+  tabs.pop(); // Quantidade
   const tabNode = modal.querySelector("[data-achievements-tabs]");
   const filterNode = modal.querySelector("[data-achievements-filters]");
   const list = modal.querySelector("[data-achievements-list]");
