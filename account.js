@@ -924,7 +924,6 @@ function openRanking() {
     const countryBadge = createCountryBadge(profile.country_code);
     if (countryBadge) name.append(" ", countryBadge);
     identity.append(name);
-    identity.append(createRankBadge(profile.achievementRank || rankForCollectionPercent(profile.percent || 0), true));
     if (profile.player_id?.trim()) {
       const playerId = document.createElement("span");
       playerId.className = "account-ranking-player-id";
@@ -1153,7 +1152,6 @@ async function openUmbralTradeComparison(profile, rankingModal, initialSection =
   const message = modal.querySelector("[data-umbral-comparison-message]");
   const comparisonBadge = createCountryBadge(profile.country_code);
   if (comparisonBadge) modal.querySelector("#account-umbral-comparison-title").append(" ", comparisonBadge);
-  if (profile.achievementRank) modal.querySelector("#account-umbral-comparison-title").append(" ", createRankBadge(profile.achievementRank, true));
   const content = modal.querySelector("[data-umbral-comparison-content]");
   const tabs = [...modal.querySelectorAll("[data-umbral-comparison-tab]")];
   modal.querySelector("[data-umbral-comparison-back]").addEventListener("click", () => closeModal(modal));
@@ -2061,6 +2059,12 @@ function mountProfilePanel() {
       <button type="button" data-share-profile>Copiar link público</button>
       <button type="button" data-customize-profile hidden>Personalizar perfil</button>
       <button type="button" data-home>Voltar à página inicial</button>
+      <div class="account-umbrals-progress" data-umbrals-progress>
+        <span data-umbrals-progress-label></span>
+        <div class="account-umbrals-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" data-umbrals-progress-track>
+          <span class="account-umbrals-progress-fill" data-umbrals-progress-fill></span>
+        </div>
+      </div>
     `;
     document.body.prepend(profilePanel);
     profilePanel.querySelector("[data-only-owned]").addEventListener("change", event => {
@@ -2135,6 +2139,16 @@ function mountProfilePanel() {
     achievementsButton,
     currentUser?.id === viewingProfile?.id ? "Minhas Conquistas" : "Conquistas"
   );
+  const progress = umbralsProgress(profileMode ? viewingRows : ownRows);
+  const progressLabel = profilePanel.querySelector("[data-umbrals-progress-label]");
+  const progressTrack = profilePanel.querySelector("[data-umbrals-progress-track]");
+  const progressFill = profilePanel.querySelector("[data-umbrals-progress-fill]");
+  const progressText = `Umbrais: ${progress.current}/${progress.total} (${progress.percent}%)`;
+  setProfilePanelText(progressLabel, progressText);
+  progressTrack.setAttribute("aria-valuenow", String(progress.percent));
+  progressTrack.setAttribute("aria-label", `Progresso Umbrais: ${progress.current} de ${progress.total}`);
+  const progressWidth = `${progress.percent}%`;
+  if (progressFill.style.width !== progressWidth) progressFill.style.width = progressWidth;
 }
 
 function duplicateGroups(rows) {
