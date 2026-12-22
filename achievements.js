@@ -122,6 +122,8 @@ export function calculateAchievementModel({ catalog = [], ownedKeys = new Set(),
         unlocked: percent(current, element.entries.length) >= threshold,
         record: unlocks.get(id), details: missingEntries(element.entries, owned)
       }));
+      achievements[achievements.length - 1].elementKey = element.key;
+      achievements[achievements.length - 1].elementName = element.name;
     }
   }
 

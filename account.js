@@ -24,6 +24,10 @@ const ATTRIBUTE_META = Object.freeze({
   poison: { name: "Veneno", color: "#9a4d9e" }, psychic: { name: "Psíquico", color: "#ce659a" },
   metal: { name: "Metal", color: "#72808e" }
 });
+const ATTRIBUTE_SPRITE_INDEX = Object.freeze({
+  grass: 0, fire: 1, electric: 2, rock: 3, wind: 4,
+  water: 5, holy: 6, dark: 7, ice: 8
+});
 
 function countryCode(value) {
   const code = String(value || "").trim().toLowerCase();
@@ -562,7 +566,14 @@ function renderAchievementCard(item) {
   card.className = "account-achievement-card" + (item.unlocked ? " is-unlocked" : " is-locked");
   const header = document.createElement("div");
   header.className = "account-achievement-card-header";
-  if (item.imageUrl) {
+  if (item.category === "elements" && Number.isInteger(ATTRIBUTE_SPRITE_INDEX[item.elementKey])) {
+    const icon = document.createElement("span");
+    icon.className = "account-achievement-element-icon";
+    icon.style.setProperty("--account-attribute-index", String(ATTRIBUTE_SPRITE_INDEX[item.elementKey]));
+    icon.title = item.elementName || "Elemento";
+    icon.setAttribute("aria-label", icon.title);
+    header.append(icon);
+  } else if (item.imageUrl) {
     const image = document.createElement("img");
     image.src = item.imageUrl;
     image.alt = "";
@@ -1723,7 +1734,7 @@ function achievementElement(value) {
   const source = value && typeof value === "object"
     ? (value.key || value.code || value.slug || value.name || value.id)
     : value;
-  const key = String(source || "").trim().toLowerCase();
+  const key = String(source || "").trim().toLowerCase().replace(/^attributes-/, "");
   const meta = ATTRIBUTE_META[key];
   return {
     key: key || "unknown",
