@@ -124,6 +124,9 @@ const HIDDEN_ANIIMO_NAMES = new Set([
   "infergon",
   "inferlobo"
 ]);
+// Presentation-only hidden entries must not define collection progress.
+// Only these four are outside the playable Umbral collection.
+const COLLECTION_EXCLUDED_NAMES = new Set(["helion", "lunara", "infergon", "inferlobo"]);
 const DISPLAY_VARIANT_OVERRIDES = [
   { searchKey: { entryId: "031", regionId: "", name: "Audeco", route: "snowfield-form", currentMorphology: "Snowfield Form", imageUrl: "https://worldx-website-cdn.aniimo.com/official-website/worldx/wiki_stage/init/Wiki_Aniimo_1044101.png" } },
   { searchKey: { entryId: "031", regionId: "", name: "Audeco", route: "coastal-form", currentMorphology: "Coastal Form", imageUrl: "https://worldx-website-cdn.aniimo.com/official-website/worldx/wiki_stage/init/Wiki_Aniimo_1044102.png" } },
@@ -421,6 +424,7 @@ async function loadProfiles() {
 
 async function loadUmbralPathsByUser() {
   const pathsByUser = new Map();
+  const catalogKeys = new Set(achievementCatalog().map(entry => entry.key));
   const pageSize = 1000;
   for (let offset = 0; ; offset += pageSize) {
     const params = new URLSearchParams({
@@ -432,9 +436,11 @@ async function loadUmbralPathsByUser() {
     });
     const page = await restRequest(`aniimo_copies?${params}`);
     for (const row of page || []) {
-      if (isHiddenAniimoName(row.display_name)) continue;
+      if (isCollectionExcludedName(row.display_name)) continue;
+      const key = achievementCatalogKey(row.aniimo_path);
+      if (!catalogKeys.has(key)) continue;
       const paths = pathsByUser.get(row.user_id) || new Set();
-      paths.add(normalizeAniimoPath(row.aniimo_path));
+      paths.add(key);
       pathsByUser.set(row.user_id, paths);
     }
     if (!page || page.length < pageSize) return pathsByUser;
@@ -658,6 +664,9 @@ async function openAchievements(profile, rows, own = false) {
   avatarNode.hidden = !avatar;
   modal.querySelector("#account-achievements-title").textContent = own ? "Minhas Conquistas" : "Conquistas de " + profile.username;
   modal.querySelector("[data-achievements-rank]").append(createRankBadge(model.rank));
+  // The rank header is enough context; the aggregate counters below it made
+  // this screen unnecessarily hard to scan.
+  modal.querySelector("[data-achievements-overview]").hidden = true;
   const overview = modal.querySelector("[data-achievements-overview]");
   const overviewItems = [
     ["Coleção Umbral", model.collectionCurrent + "/" + model.catalogTotal + " · " + model.collectionPercentDisplay + "%"],
@@ -674,10 +683,11 @@ async function openAchievements(profile, rows, own = false) {
     item.append(strong, text);
     overview.append(item);
   }
-  let category = "all";
+  let category = "collection";
   let filter = "all";
   const tabs = [["all", "Todas"], ["collection", "Coleção Geral"], ["elements", "Elementos"], ["variants", "Variantes"], ["quantity", "Quantidade"]];
   const filters = [["all", "Todas"], ["unlocked", "Desbloqueadas"], ["locked", "Bloqueadas"], ["near", "Próximas"]];
+  tabs.shift(); // Remove only the top-level "Todas" category; keep its subfilter.
   const tabNode = modal.querySelector("[data-achievements-tabs]");
   const filterNode = modal.querySelector("[data-achievements-filters]");
   const list = modal.querySelector("[data-achievements-list]");
@@ -951,8 +961,7 @@ function openRanking() {
   findTrades.addEventListener("click", () => openUmbralTradeFinder(profiles, modal));
   findUnique.addEventListener("click", () => openUmbralTradeFinder(profiles, modal, "unique"));
   search.focus();
-  const catalog = umbralsCatalogPaths();
-  const total = catalog.size;
+  const total = achievementCatalog().length;
   const updateProfiles = (rows, pathsByUser = new Map()) => {
     profiles = (rows || []).map(profile => {
       // O perfil contabiliza toda forma de Umbral salva pelo usuário. A Troca
@@ -1486,6 +1495,20 @@ function isHiddenAniimoName(value) {
   return false;
 }
 
+function isCollectionExcludedName(value) {
+  const name = normalizedCardName(value).replace(/^no\.?\s*\d+\s*/, "");
+  return COLLECTION_EXCLUDED_NAMES.has(name);
+}
+
+function achievementCatalogKey(path) {
+  const match = normalizeAniimoPath(path).match(/^\/item\/(\d+)(?:\/([^/?#]+))?(?:\/(\d+))?$/i);
+  if (!match) return "";
+  const entry = String(Number(match[1])).padStart(3, "0");
+  const route = String(match[2] || "basic-form").toLowerCase();
+  const region = match[3] ? `/${match[3]}` : "";
+  return `/item/${entry}/${route}${region}`;
+}
+
 function cardDisplayName(card) {
   return card.querySelector(".text-center span")?.textContent?.trim() ||
     card.textContent.trim();
@@ -1566,7 +1589,7 @@ function renderGrid() {
     } else {
       for (const card of cards) {
         clearCardControls(card);
-        card.hidden = isHiddenAniimoCard(card);
+        card.classList.toggle("account-hidden-aniimo", isHiddenAniimoCard(card));
         card.classList.remove("account-not-owned");
       }
     }
@@ -1575,9 +1598,10 @@ function renderGrid() {
     return;
   }
   for (const card of cards) {
-    card.hidden = isHiddenAniimoCard(card);
+    const hiddenByAccount = isHiddenAniimoCard(card);
+    card.classList.toggle("account-hidden-aniimo", hiddenByAccount);
     card.classList.remove("account-not-owned");
-    if (card.hidden) continue;
+    if (hiddenByAccount) continue;
     const path = canonicalPath(card);
     const mode = backgroundMode(card);
     setCardBackground(card, mode);
@@ -1604,10 +1628,10 @@ function renderProfileCards(grid, cards) {
       }
       const ownedCopies = copiesForCardMode(target, viewingRows, mode);
       const owned = ownedCopies.length > 0;
-      target.hidden = isHiddenAniimoCard(target) ||
+      target.classList.toggle("account-profile-filter-hidden", isHiddenAniimoCard(target) ||
         (onlyOwned && !owned) ||
         (onlyMissing && owned) ||
-        (onlyDuplicates && ownedCopies.length < 2);
+        (onlyDuplicates && ownedCopies.length < 2));
       target.classList.toggle("account-not-owned", !owned);
       target.dataset.accountPath = path;
       setCardBackground(target, mode);
@@ -1683,26 +1707,15 @@ function cacheUmbralsCatalogPaths() {
 }
 
 function hideNonUmbralsFromUmbralsFilter() {
-  const onlyUmbrals = document.querySelector(".aniimo-options-umbrals-show.is-selected");
-  if (!onlyUmbrals) return;
   document.querySelectorAll(".aniimo-list-grid > a.aniimo-item-container").forEach(card => {
-    if (isNonUmbralsCard(card) || isHiddenAniimoCard(card)) card.hidden = true;
+    card.classList.toggle("account-non-umbral-hidden", isNonUmbralsCard(card));
   });
 }
 
 function umbralsProgress(rows) {
-  const catalog = umbralsCatalogPaths();
-  const owned = new Set(
-    rows
-      .filter(row =>
-        row.background_mode === "umbrais" &&
-        !isHiddenAniimoName(row.display_name)
-      )
-      .map(row => normalizeAniimoPath(row.aniimo_path))
-      .filter(path => path && !path.includes("/prismana-"))
-  );
-  const total = catalog.size;
-  const current = owned.size;
+  const model = achievementModelFor("progress", rows);
+  const total = model.catalogTotal;
+  const current = model.collectionCurrent;
   return { current, total, percent: total ? Math.round(current / total * 100) : 0 };
 }
 
@@ -1723,12 +1736,39 @@ function achievementCatalog() {
   if (achievementCatalogCache) return achievementCatalogCache;
   const entries = new Map();
   catalogForTrades();
+  // The variant data is independent of the currently rendered/filtered wiki
+  // grid, so it is the stable source for every progress calculation.
+  for (const variant of variantCatalogEntries) {
+    if (!variant.route || /prismana/i.test(variant.morphology) || isCollectionExcludedName(variant.name)) continue;
+    const path = `/item/${variant.entry}/${variant.route}${variant.region ? `/${variant.region}` : ""}`;
+    const key = achievementCatalogKey(path);
+    if (!key || entries.has(key)) continue;
+    const details = tradeDetails({ path, name: variant.name }) || {};
+    entries.set(key, {
+      key,
+      path,
+      name: variant.name || "Aniimo",
+      imageUrl: variant.imageUrl ? new URL(variant.imageUrl, document.baseURI).href : "",
+      speciesId: `${variant.entry}/${variant.region || "base"}`,
+      speciesName: String(details.name || variant.name || "Aniimo").trim(),
+      formKey: String(variant.morphology || "Basic Form").trim().toLowerCase().replace(/\s+/g, "-"),
+      formName: variantLabelPt(String(variant.morphology || "Basic Form").trim()),
+      elements: [...new Map((details.attributes || []).map(attribute => {
+        const item = achievementElement(attribute);
+        return [item.key, item];
+      })).values()]
+    });
+  }
+  if (entries.size) {
+    achievementCatalogCache = [...entries.values()];
+    return achievementCatalogCache;
+  }
   for (const card of document.querySelectorAll(".aniimo-list-grid > a.aniimo-item-container:not([data-account-profile-clone])")) {
     if (isNonUmbralsCard(card) || isHiddenAniimoCard(card)) continue;
     const path = canonicalPath(card);
     if (!path || /\/prismana-/i.test(path)) continue;
     // Rotas espelhadas continuam sendo entradas distintas na coleção, como no progresso do perfil.
-    const key = normalizeAniimoPath(path);
+    const key = achievementCatalogKey(path);
     if (entries.has(key)) continue;
     const name = cardDisplayName(card) || card.querySelector(".text-center span")?.textContent?.trim() || "Aniimo";
     const details = tradeDetails({ path, name }) || {};
@@ -1757,15 +1797,15 @@ function achievementCatalog() {
 
 function achievementOwnedKeys(rows = []) {
   return new Set(rows
-    .filter(row => row.background_mode === "umbrais" && !isHiddenAniimoName(row.display_name) && !/\/prismana-/i.test(row.aniimo_path))
-    .map(row => normalizeAniimoPath(row.aniimo_path))
+    .filter(row => row.background_mode === "umbrais" && !isCollectionExcludedName(row.display_name) && !/\/prismana-/i.test(row.aniimo_path))
+    .map(row => achievementCatalogKey(row.aniimo_path))
     .filter(Boolean));
 }
 
 function umbralCopyCount(rows = []) {
   return rows.filter(row =>
     row.background_mode === "umbrais" &&
-    !isHiddenAniimoName(row.display_name) &&
+    !isCollectionExcludedName(row.display_name) &&
     !/\/prismana-/i.test(row.aniimo_path)
   ).length;
 }
@@ -2707,7 +2747,8 @@ function configureAniimoFilters() {
   if (umbrals) {
     // Os Umbrals fazem parte fixa da coleção; o controle não deve permitir
     // desativá-los na lista principal nem nos perfis públicos.
-    if (!umbrals.classList.contains("is-selected")) umbrals.click();
+    // Do not synthesize a click here: it caused the Vue filter state to be
+    // reset whenever the grid changed after the user chose another filter.
     const umbralsFilter = umbrals.closest(".wiki-container-content-filter-item");
     if (umbralsFilter) umbralsFilter.hidden = true;
     else umbrals.hidden = true;

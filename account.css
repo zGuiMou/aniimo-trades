@@ -61,6 +61,9 @@
   background: #6e45b8;
 }
 
+.account-toolbar button[data-account-action="logout"] { background:#c93d3d; }
+.account-toolbar button[data-account-action="logout"]:hover { background:#aa3030; }
+
 .account-trophy-icon {
   width: 16px;
   height: 16px;
@@ -73,7 +76,10 @@
 }
 
 .account-season-filter-hidden,
-.account-region-filter-hidden {
+.account-region-filter-hidden,
+.account-hidden-aniimo,
+.account-non-umbral-hidden,
+.account-profile-filter-hidden {
   display: none !important;
 }
 
@@ -617,8 +623,16 @@
 .account-achievements-overview strong { color:#3c315c; font-size:13px; }
 .account-achievements-overview span { color:#686378; font-size:11px; }
 .account-achievements-tabs,.account-achievements-filters { display:flex; flex-wrap:wrap; gap:7px; margin:12px 0; }
-.account-achievements-tabs button,.account-achievements-filters button { color:#49445c!important; background:#ece9f3!important; }
-.account-achievements-tabs button.is-active,.account-achievements-filters button.is-active { color:#fff!important; background:#6e45b8!important; }
+.account-achievements-tabs button,.account-achievements-filters button { color:#fff!important; border:1px solid transparent; box-shadow:inset 0 -2px #0002; }
+.account-achievements-tabs button[data-value="collection"] { background:#2e8b57!important; }
+.account-achievements-tabs button[data-value="elements"] { background:#d36a31!important; }
+.account-achievements-tabs button[data-value="variants"] { background:#6d54bb!important; }
+.account-achievements-tabs button[data-value="quantity"] { background:#287eb8!important; }
+.account-achievements-filters button[data-value="all"] { background:#667085!important; }
+.account-achievements-filters button[data-value="unlocked"] { background:#258a52!important; }
+.account-achievements-filters button[data-value="locked"] { background:#bd4b4b!important; }
+.account-achievements-filters button[data-value="near"] { background:#bf7b20!important; }
+.account-achievements-tabs button.is-active,.account-achievements-filters button.is-active { border-color:#fff!important; box-shadow:0 0 0 2px #3d3655, inset 0 -2px #0003; filter:saturate(1.15) brightness(1.08); }
 .account-achievements-list { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
 .account-achievement-card { display:grid; gap:9px; min-width:0; padding:12px; border:1px solid #d8d4e3; border-radius:9px; background:#fff; }
 .account-achievement-card.is-locked { opacity:.72; background:#f8f7fa; }

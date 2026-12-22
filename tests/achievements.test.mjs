@@ -50,4 +50,16 @@ assert.equal(find(historic, "collection_100").unlocked, true);
 assert.equal(find(historic, "collection_100").achievedBefore, true);
 assert.equal(rankForCollectionPercent(96).level, 19, "rank remains dynamic after completion falls");
 
+const globalCatalog = Array.from({ length: 268 }, (_, index) => ({
+  key: `global-${index}`,
+  speciesId: String(index),
+  formKey: "basic-form",
+  elements: []
+}));
+const globalOwned = new Set(globalCatalog.slice(0, 214).map(item => item.key));
+const globalProgress = calculateAchievementModel({ catalog: globalCatalog, ownedKeys: globalOwned });
+assert.equal(globalProgress.collectionCurrent, 214);
+assert.equal(globalProgress.catalogTotal, 268);
+assert.equal(Math.round(globalProgress.collectionPercent), 80);
+
 console.log("Achievement model tests passed.");
