@@ -1261,32 +1261,75 @@ function openAuthModal() {
   const modal = modalShell(`
     <section class="account-modal" role="dialog" aria-modal="true" aria-labelledby="account-auth-title">
       <button class="account-modal-close" type="button" data-account-close aria-label="Fechar">×</button>
-      <h2 id="account-auth-title">Entrar na coleção</h2>
+      <h2 id="account-auth-title">Criar conta</h2>
       <form class="account-form" novalidate>
         <label>E-mail
           <input name="email" type="email" autocomplete="email" required>
         </label>
+        <label data-signup-field>Nick (obrigatório)
+          <input name="username" type="text" autocomplete="nickname" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" placeholder="Ex.: treinador_aniimo" required>
+        </label>
+        <label data-signup-field>ID do jogador (opcional)
+          <input name="player_id" type="text" maxlength="64" placeholder="Ex.: 123456789">
+        </label>
         <p class="account-modal-message" aria-live="polite"></p>
         <div class="account-modal-actions">
           <button type="submit" data-submit>Enviar link de acesso</button>
+          <button type="button" data-toggle-auth-mode>Já tenho uma conta</button>
         </div>
       </form>
     </section>
   `);
   const form = modal.querySelector("form");
   const submit = modal.querySelector("[data-submit]");
+  const title = modal.querySelector("#account-auth-title");
+  const modeToggle = modal.querySelector("[data-toggle-auth-mode]");
+  let signupMode = true;
+  const setAuthMode = signup => {
+    signupMode = signup;
+    title.textContent = signup ? "Criar conta" : "Entrar na coleção";
+    modeToggle.textContent = signup ? "Já tenho uma conta" : "Criar uma conta";
+    for (const field of form.querySelectorAll("[data-signup-field]")) field.hidden = !signup;
+    form.elements.username.required = signup;
+    form.elements.player_id.required = false;
+    modalMessage(modal, "");
+  };
+  modeToggle.addEventListener("click", () => setAuthMode(!signupMode));
   form.addEventListener("submit", async event => {
     event.preventDefault();
     modalMessage(modal, "");
     const email = form.elements.email.value.trim();
+    const username = form.elements.username.value.trim();
+    const playerId = form.elements.player_id.value.trim();
+    if (signupMode && !/^[a-zA-Z0-9_]{3,24}$/.test(username)) {
+      modalMessage(modal, "Use de 3 a 24 letras, números ou _ no Nick, sem @.");
+      form.elements.username.focus();
+      return;
+    }
+    if (signupMode && playerId.length > 64) {
+      modalMessage(modal, "O ID do jogador pode ter no máximo 64 caracteres.");
+      form.elements.player_id.focus();
+      return;
+    }
     submit.disabled = true;
     try {
+      if (signupMode) {
+        const existingProfile = await findProfileByUsername(username);
+        if (existingProfile) {
+          modalMessage(modal, "Este Nick já está em uso. Escolha outro.");
+          form.elements.username.focus();
+          return;
+        }
+      }
       await authRequest("/auth/v1/otp", {
         email,
-        create_user: true,
+        create_user: signupMode,
+        ...(signupMode ? { data: { username, player_id: playerId } } : {}),
         options: { emailRedirectTo: magicLinkRedirectUrl() }
       });
-      modalMessage(modal, "Se o e-mail puder receber acesso, enviamos um link de confirmação.", true);
+      modalMessage(modal, signupMode
+        ? "Enviamos um link de confirmação. Ao entrar, seu Nick e ID (se informado) já estarão salvos."
+        : "Se o e-mail puder receber acesso, enviamos um link de confirmação.", true);
     } catch (error) {
       modalMessage(modal, error.message, false);
     } finally {

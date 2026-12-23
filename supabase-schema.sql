@@ -431,12 +431,23 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  signup_username text := btrim(coalesce(new.raw_user_meta_data->>'username', ''));
+  signup_player_id text := btrim(coalesce(new.raw_user_meta_data->>'player_id', ''));
 begin
-  insert into public.profiles (id, username)
-  values (
-    new.id,
-    'user_' || replace(substring(new.id::text from 1 for 8), '-', '')
-  );
+  if signup_username !~ '^[A-Za-z0-9_]{3,24}$' then
+    raise exception 'Nickname must contain 3 to 24 letters, numbers, or underscores';
+  end if;
+  if char_length(signup_player_id) > 64 then
+    raise exception 'Player ID must contain at most 64 characters';
+  end if;
+
+  begin
+    insert into public.profiles (id, username, player_id)
+    values (new.id, signup_username, signup_player_id);
+  exception when unique_violation then
+    raise exception 'This nickname is already in use';
+  end;
   return new;
 end;
 $$;
